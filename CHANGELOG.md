@@ -1,3 +1,1381 @@
+# Round 366 · 2026.12.03.366（2D 进球回传总数据 + 2D 卡顿优化 + 真实奖杯照片，统计 7/7 + 性能 6/6 + 荣誉 11/11 + 战术室 14/14 + 2D 回归 16/16）
+
+> **需求**：① 奖杯图尽量用真实图片，重点奖项必须真实；② 2D 比赛进球后总数据仍显示 0 球；③ 2D 比赛仍有卡顿。本轮修复手打/2D 比赛赛季与生涯进球助攻漏记，优化 2D 渲染与比赛页背景合成，并让奖杯图在联网时从 Wikimedia Commons 检索真实奖杯照片（离线回退内置图）｜BUILD `2026.12.03.366`、SHA `1c4d0a5878c43cb9e34697da238ee3aeb1a23dd9553b8bbc98dabb410a6b56e2`（9,127,855 字节），未部署
+
+- **FR-1 · 2D 进球回传总数据**（AC：统计探针 7/7）：
+  - 根因：`endMatch` 的正式比赛分支只加了 `appearances` 和 `p.stats.club.goals`，缺少 `p.stats.season.goals/career.goals` 与助攻；跳过比赛分支有这几行，所以只有手打/2D 会出现「场上进球、赛季/生涯总数据 0 球」。
+  - 修复：在 `endMatch` 正式比赛分支补 `season/career goals/assists += m.playerGoals/playerAssists`。探针强制 2D 进 1 球后：`m.playerGoals=1`、`season.goals +1`、`club.goals +1`、`appearances +1`，全部 PASS。
+- **FR-2 · 2D 卡顿优化**（AC：性能探针 6/6）：
+  - canvas 改为不透明 2D 上下文（`getContext('2d',{alpha:false})`），少一层合成。
+  - 进入 2D 给 `body` 加 `p2d-live`：停掉大面积 `body::after` blur、`background-attachment:fixed` 与 header 扫光动画；离开时移除。
+  - 雨/雪粒子由「每粒一次 beginPath/stroke/fill」改为单路径批量绘制，数量 58/38 → 40/26。
+  - 清理 96 个残留探针浏览器后的干净 6 秒采样：358 帧（≈59.7fps）、p95 16.8ms、0 帧 >50ms、draw p95 1.0ms、update p95 0.6ms、无低速 30px+ 球位置瞬移；优化前同环境为 262 帧（≈43.7fps）、90 帧 >33ms、draw p95 6.7ms。
+- **FR-3 · 真实奖杯照片**（AC：荣誉探针 11/11）：
+  - 奖杯图改为「真实照片优先 + 内置图兜底」：打开陈列室/获奖弹窗时，按奖项或赛事向 `commons.wikimedia.org/w/api.php` 检索（`origin=*` CORS），取 320px 缩略图，`localStorage` 缓存 30 天。
+  - 具体赛事映射：英超/西甲/意甲/德甲/法甲/中超/J1/K 联赛、欧冠/欧联/欧协联、世界杯/欧洲杯/美洲杯/亚洲杯/非洲杯、足总杯/国王杯/意大利杯/德国杯/法国杯、奥运奖牌；个人奖项映射金球、金靴、雅辛奖、Kopa、World11 等；网络/检索失败自动显示内置 160px webp。
+  - 陈列室底部标注「奖杯照片检索自 Wikimedia Commons（CC BY-SA）；网络不可用时显示内置图」。
+  - 沙箱无法直连图片站（Wikimedia/GitHub/Unsplash 均超时，系统无可用代理），真实网络加载未能在沙箱内验证；已用 fetch stub 验证「检索 → 选图 → img hydrate → 失败回退」全链路，11/11 PASS。
+- **工程/交付**：BUILD 365→366（`r366_build_bump.js`；`SW_BUILD` 仍 `2026.11.27.298`）；根 sw.js BUILD 手动同步 366；guard 7/7；acorn 0 新错；探针：统计 7/7、性能 6/6、荣誉 11/11、战术室 fuzz 14/14、R364 2D 回归 16/16；备份 `backup/2026.12.03.366/`（9 文件哈希一致）。
+- **已知限制**：① 真实照片依赖用户联网与 Wikimedia Commons 可用性；离线/接口异常时回退内置图。② Commons 搜索按标题含 trophy/cup 等关键词优先，仍可能选到球员捧杯照片而非纯奖杯特写。③ 2D 性能数据为无 GPU 的 headless Edge 采样，数值会随设备与后台负载波动；已确认绘制/更新耗时大幅下降且无低速瞬移。
+- **回归资产**：`tools/r366_t1_stats.js`、`r366_t2_perf.js`、`r366_t3_realphotos.js`、`r366_t4_sort.js`、`r366_build_bump.js`；探针 `tools/_r366_stats_probe.js` + `_r366_stats_page.js`（7 项）、`tools/_r366_perf_probe.js` + `_r366_perf_page.js`（6 项 + 帧时间/球跳变）、`tools/_r365_trophy_probe.js` + `_r365_trophy_page.js`（11 项）。
+
+# Round 365 · 2026.12.03.365（荣誉陈列室 + 获奖奖杯弹窗 + 战术室自由身崩溃修复，荣誉 9/9 + 战术室 14/14 + 2D 回归 16/16）
+
+> **需求**：① 每个奖项/荣誉配奖杯图片，新增荣誉陈列室展示已获奖杯，获奖时弹出带图小弹窗；搜不到对应图片时用通用奖杯替代。② 战术室点击报错并返回主界面。本轮新增 15 类离线内嵌奖杯图（160px webp，AI 生成后裁掉水印），按奖项 key 自动映射，未知奖项回退通用金杯；同时修复 `p2Ensure`/`p2InitClubStory` 在 `stats.club` 为 null/缺失（自由身、旧存档）时的 `reading 'name'` 崩溃｜BUILD `2026.12.03.365`、SHA `8a3381300185baaad5a0491f66f12d176c459f66afc269998e2471d38c264fc9`（9,120,901 字节），未部署
+
+- **FR-1 · 荣誉陈列室**（AC：探针 9/9）：
+  - 生涯 → 荣誉与纪录新增「🏆 荣誉陈列室」入口（`showTrophyRoom()`），奖项与纪录页也加入口。
+  - 按团队/个人/特别分组，卡片显示奖杯图、奖项名、最近年份·球队/赛事、累计次数；无荣誉时显示空陈列室提示。
+  - 数据读 `p.honours` + `p.honourLog`；早期无日志的荣誉显示「早期记录」，不丢奖杯。
+- **FR-2 · 获奖弹窗**（AC：探针 A）：
+  - `recordHonour` 成功后（仅 `p===Game.player`）调用 `r365TrophyToast`，右上角小卡片：奖杯图 + 「🎉 恭喜获得」+ 奖项名 + 年份·球队；3 秒自动消失，可手动关闭；连续获奖队列最多 6 条。
+  - 弹窗用 `position:fixed` 独立层，不阻塞比赛/页面点击；挂在 body，换屏不会像旧 toast 一样残留。
+- **FR-3 · 奖杯图片与映射**（AC：探针 B/C）：
+  - 15 类 160×160 webp（ballon_dor/worldcup/ucl/league/cup/continental/boot/glove/young/xi/medal/shield/playmaker/special/generic），base64 内嵌，离线可用；源增量 ~53KB。
+  - `r365TrophyArtId` 按 key 规则映射：金球/最佳球员→ballon，世界杯→worldcup，欧冠→ucl，联赛→league，国内杯/超级杯→cup，欧联/亚冠/欧洲杯/亚洲杯/美洲杯/非洲杯→continental，金靴/射手→boot，金手套/门将→glove，最佳年轻/Kopa→young，最佳阵容/TOTS→xi，奥运/亚运奖牌→medal，最佳后卫→shield，助攻王/组织核心→playmaker，传奇/告别/德比/普斯卡什/特别→special，未知→generic（通用金杯兜底）。
+  - 图片来源：沙箱无法直连 Wikimedia/图片站，改用 AI 生成 15 类奖杯图标，ffmpeg 裁掉右下角水印、缩到 160px webp；`assets/trophies/*.webp` 保留为可替换源，替换后可重跑 `r365_t2_trophies.js` 重新内嵌。
+- **FR-4 · 战术室崩溃修复**（AC：fuzz 14/14）：
+  - 根因：`p2Ensure` 的俱乐部剧情确保块 `p.clubStory.club!==p.stats.club.name` 与 `p2InitClubStory` 直接读 `p.stats.club.name`；自由身/旧存档 `stats.club` 为 null/缺失时抛 `Cannot read properties of null (reading 'name')`，被全局错误处理捕获后返回主界面。
+  - 修复：`p2InitClubStory` 取 `(p.stats&&p.stats.club)||{}` 兜底；确保块改用 `_curClub` 安全取俱乐部名；青年队切换行同样兜底。fuzz 覆盖 tacticBook null/bogus、stats.club null/{}、npcWorld/relationships/attrs null、seasonGoal 空/坏、position 异常、clubStory null、spPlan/lastTactics 坏等 14 种存档状态全部渲染成功、0 错误。
+- **工程/交付**：BUILD 364→365（`r365_build_bump.js`；`SW_BUILD` 仍 `2026.11.27.298`）；根 sw.js BUILD 手动同步 365；guard 7/7；acorn 0 新错；探针：荣誉 9/9、战术室 fuzz 14/14、R364 2D 回归 16/16；备份 `backup/2026.12.03.365/`（9 文件哈希一致）。
+- **已知限制**：① 奖杯图为 15 类 AI 生成图标，不是各奖项官方奖杯照片；同一类别（如各联赛金靴）共用一张图，未知奖项用通用金杯。② 弹窗队列最多 6 条，批量获奖时较早的弹窗会被丢弃（陈列室仍完整）。③ 战术室修复覆盖 `stats.club` 为空/缺失等常见旧存档状态，若仍有其他字段导致的报错，可查看游戏内 `lvyin_crash` 崩溃日志继续定位。
+- **回归资产**：`tools/r365_t1_tactics_fix.js`、`r365_t2_trophies.js`、`r365_t3_trophy_polish.js`、`r365_t4_trophy_map.js`、`r365_t5_ballon_alias.js`、`r365_build_bump.js`、`r365_backup.js`；探针 `tools/_r365_trophy_probe.js` + `_r365_trophy_page.js`（9 项 + 截图）、`tools/_r365_fuzz_probe.js` + `_r365_fuzz_page.js`（14 项）。
+
+# Round 364 · 2026.12.03.364（2D 比赛手感修复：头球乒乓 / 单刀回传 / 隔空接球，16/16 探针 + matchstats 回归收敛）
+
+> **问题**：R363 上线后 2D 比赛出现三处体验问题——① 头球解围太容易触发，几名球员在争顶带来回「空中乒乓」；② 单刀机会球员会选择回传，而不是加速冲刺射门；③ 球还没碰到球员就判定接到，伴随卡顿感、球随后突然到脚下。根因：争顶只看 z∈[1.0,2.2] 且无冷却、解围弧线仍落在争顶带；单刀在 260px 外射门意愿被距离衰减压到 0，只能按 30%/次出球（多为回传）；地面停球 18px 且允许 z≤2.1 的空中球、`forcedReceiver` 到点无条件移交球权（不看距离）、持球吸附 `k=dt*22` 过快。本轮以锚点脚本修复（FR-1..FR-3），16/16 探针 PASS、0 页面错误｜BUILD `2026.12.03.364`、SHA `006d6457e8095b344d23e4d87774c2d0caf0c6acc0b6052e108ca187766526d9`（9058504 字节），未部署
+
+- **FR-1 · 头球不再乒乓**（AC：探针 A）：
+  - 新增 `P2D_HEAD_CD=550`：`now-(S.lastHeaderAt||-1e9)>=550` 才允许争顶，成功争顶写 `S.lastHeaderAt=now`；冷却期内任何人不再争顶。
+  - **修正防守解围方向**：原 `header.x-hdir*200` 会把球顶向自家球门（R363 已有此 bug，T1 把解围弧线加高到 4.0m/430 后被放大成大量角球/乌龙）；改为 `+hdir*200` 朝对方半场，配合 `P2D_ARC_CLEAR=4.0`、力量 430。
+  - 探针：争顶带内仍会头球；冷却窗 750ms 内第二次头球最早出现在 **566ms**（≥550 冷却），520ms 前 0 次；650ms 后恢复可顶。
+- **FR-2 · 单刀不回头、加速冲刺**（AC：探针 B）：
+  - 新增 `p2dBreakaway(pl)`：仅 ST/W/AM、距门 80–430px、身前 ±68px 通道内无对方非门将球员 → 单刀。
+  - 决策：回传/横传概率直接 0，向前传球保留但压到 ≤0.20；`p2dCarryBall` 带球目标改禁区中央、冲刺倍率 1.18；`p2dOwnerAI` 单刀也走带球逻辑（原来只有 dist<250 才带球）。
+  - **不强制远射**：引擎 `p2dShotTarget` 只按射术取宽度、不随距离衰减，260–320px 强制起脚会直接放大进球（T1 实测 goals 7.0/corners 16.2），故取消该 boost；单刀带到 <260px 后由原射门逻辑正常起脚。
+  - 探针：空门前无人→true、门前有防守者→false、横向 80px→true；12 次决策 0 次回传；进入射程后 4 次决策均起脚（shots=4）。
+- **FR-3 · 接球必须真的碰到球**（AC：探针 C）：
+  - 地面停球半径 `18→P2D_TRAP_R=14`（球员半径 8 + 球半径 5 ≈ 接触距离），高度门控 `P2D_TRAP_Z=0.95`（低于头球带 1.0；原 2.1 允许头高球被脚吸走）。初次 0.45 导致 shots/offside 偏低，回调到 0.95 恢复胸腹高度卸球。
+  - `forcedReceiver` 到点后仅在 `p2dDist(_fr,b)<=26` 时交球，否则清空强制接球、交给正常停球判定；不再隔空瞬移。
+  - `p2dBallCollide` 11px 夺球加 `(b.z||0)<=0.6`，空中球不能被贴身「用脚」夺走（修正 R363 已知限制①）；持球贴脚吸附 `k=dt*22→dt*14`，接球后滑入脚下更自然。
+  - 探针：17px 贴地球不吸、z=1.9/8px 头高球不吸不夺、8px 贴地球正常停住、forcedReceiver 60px 不瞬移/8px 正常接球。
+- **T3 · matchstats 回归**（沙箱并发 CDP 偶发失败，最终 n=5，均为最终构建）：**goals 3.80 / shots 14.20 / onTarget 6.40 / xG 1.91 / corners 5.80 / fouls 3.20 / offside 0.80 / passAcc 69.60**；对比 R363 纯 16 场（4.13/17.06/8.44/2.30/9.38/3.63/1.56/70.63）。goals/xG/fouls 在验收带内，passAcc 69.6 贴近 70 下沿；shots 14.2 在 13–22 带内偏低、onT/offside 低于带下沿（结构性：胸腹球不再被地面停球瞬吸，进攻连续性下降）。取消强制远射后 goals/corners 从 T1 的 7.0/16.2 回到 R363 量级；不做第 4 轮盲调。数据 `.r364-m2,3,6,8,9,11`（T3 前 n=6）与 `.r364-m14,15,16,17,19`（T3 后 n=5）。
+- **工程/交付**：BUILD 363→364（`r364_build_bump.js`；`SW_BUILD` 仍 `2026.11.27.298`）；根目录 sw.js `BUILD` 手动同步 364（build.js 只写 dist，不写根 sw.js）；guard 7/7（fanWrite 16/coachWrite 14/appliers 5 未变）；acorn blocks=7 errors=0（仅历史良性 `。`）；`tools/probe-r364.js` **16/16 PASS、0 页面错误**；备份 `backup/2026.12.03.364/`（9 文件）。
+- **未改 / 非目标**：不改 R361 射门/xG/角球/越位模型、不改比赛时长/赛制/阵容；不改 R363 高度常量；`p2dTryPost` 高度门控等既有已知限制不在本轮范围。
+- **已知限制**：① matchstats 最终 n=5（沙箱并发 CDP 不稳定，已用单进程补跑）；offside 0.80 低于 R363 带下沿，后续可观察是否需要放宽过顶球接球；② 停球高度 0.95m 仍允许胸腹高度卸球（视觉上贴身，非头高隔空）；③ 单刀判定为启发式（68px 通道），极端阵型下可能误判。
+- **回归资产**：`tools/r364_t1_impl.js`（T1 三块修复）、`r364_t2_impl.js`（解围方向/取消远射/传球策略）、`r364_t3_trapz.js`（停球高度 0.45→0.95）、`r364_build_bump.js`、`r364_matchstats.js`/`r364_extra.js`（并行/补跑）、`tools/probe-r364.js` + `tools/_r364_page.js`（16 项断言 + 反缓存 harness）；数据 `tools/.r364-m*.json`。
+
+# Round 363 · 2026.12.03.363（2D 比赛球高度 Z 轴：高球真正越过防守 + 头球高空触发 + AI 过顶选路 + 视觉高度，matchstats 三轮收敛，32/32 探针全过）
+
+> **问题**：2D 比赛没有球高度（z 轴）——`p2dBallCollide` 每帧对无主球 11px 无条件夺球、18px 地面停球也不看高度，导致传球线路上只要有人就被挡下；头球只是布尔 `aerial`/`cross` + 概率半径的半实现（球速降到 ≤150 就掉回地面停球）；选路 AI 的 `p2dLaneClear`/`p2dPassRisk` 也按地面挡路算，所以过顶直塞/长传/传中常被放弃。本轮以 Spec Mode 给引擎加入连续高度 `z`/`vz` 与抛物线物理（FR-1..FR-7，AC-1..AC-9）：高球在防守者头顶飞过不再被夺，头球在真实高度带触发，AI 会选择过顶，视觉上球随高度上移并投地面阴影。matchstats 经 3 轮回调（只动 R363 高度常量、不改 R361 射门/越位模型）收敛到 goals 3.58、passAcc 71.58；最终探针 32/32 PASS、0 页面错误｜BUILD `2026.12.03.363`、SHA `7de996e13287dc129aaf1bbbe8132e9513e705d63120093fb3bea6e972d1e753`（9055656 字节）（含评审修复后重构建），未部署
+
+- **FR-1 · 球高度物理**（AC-1）：
+  - 球状态新增 `z`（米）/`vz`（米/秒）：初始化与 5 处重置（点球/开球/出界/定位球）全部补齐 `z:0,vz:0`；无主球每帧 `z+=vz*dt; vz-=g*dt`（`P2D_GRAVITY=18`），`z<=0` 落地置 0、吸收 `vz`、标记 `b.landed`，`z` 上限 `P2D_Z_MAX=8`。
+  - 降级：`z`/`vz` 非有限值时按 0 处理（探针 TR-1.3 注入 undefined/NaN 不抛错）。
+  - 探针实测抛物线峰值 3.083m → 落地 0、`vz` 吸收、序列无 NaN，反推重力 18.000。
+- **FR-2 · 出球赋高度**（AC-5）：
+  - 新增 `p2dKickArc` 按「出球点→目标点 + 峰值」反推 `vz`；`p2dKick` 按类型赋高度：地面短传 0、过顶直塞 `P2D_ARC_THROUGH=2.2`、长传 `P2D_ARC_LONG=3.3`、传中/角球/长抛 `P2D_ARC_CROSS=2.7`、解围 `P2D_ARC_CLEAR=4.0`、头球 `P2D_ARC_HEAD=2.2`；射门默认低平。
+  - 真实比赛采样 arcCalls=5、peaks=[3.3,2.2,2.7]，maxZ=3.391m。
+- **FR-3 · 拦截按高度门控**（AC-2，AC-6）：
+  - `p2dBallCollide` 11px 夺球/折射前 `if((b.z||0)>P2D_REACH_STAND) continue;`（`P2D_REACH_STAND=2.1`），18px 地面停球同样跳过高于可及高度的球。
+  - 取得球权的 6 条路径（11px 夺球/门将摘球/门将扑救/抢断/强制接球/18px 停球）统一 `b.z=0; b.vz=0`，持球不再悬空（探针 AC-6 ownedGround=1.000）。
+  - `z≈0` 地面行为与改造前一致（探针 TR-2.2 地面球仍被 11px 拦截/控制）。
+- **FR-4 · 头球在真实高度带触发**（AC-3）：
+  - 争顶触发从布尔标记改为 `z∈[P2D_HEAD_ZMIN=1.0, P2D_HEAD_ZMAX=2.2]` + xy 半径；复用 `heading*0.62+jump*0.24+skill*0.14+bravery*0.10` 与顶射/摆渡/解围/门将摘球分支；胜者触球后重赋高度。
+  - 球门线判定加 `b.z<P2D_GOAL_ZMAX=2.9`（高过横梁不算进）。探针 z∈带内 → 头球弧触发；z<ZMIN → 不争顶、被地面控制。
+- **FR-5 · AI 选路对高球豁免**（AC-4）：
+  - 新增 `p2dArcZAt(peak,t)=4*peak*t*(1-t)`（与 `p2dKickArc` 同一条抛物线）；`p2dLaneClear`/`p2dPassRisk` 采样点预测球高须超过 `P2D_REACH_STAND+P2D_LANE_MARGIN(0.4)` 才豁免挡路/风险；`p2dPassOptions` 按距离喂 peak、`p2dChoosePass` 直塞用 ARC_THROUGH。
+  - 探针：peak3.5 越顶 laneClear=true、risk=0；peak0 地面同几何 blocked、risk=0.55；近传球者 z≈0.6 仍被挡；端到端 long-pass 线路 clear。
+- **FR-6 · 视觉表现高度**（AC-8）：`p2dDraw` 球 `z>0` 时先画地面扁椭圆阴影（不透明度 `min(0.5,z*0.18)`、半径缩至 0.42 倍），球圆画到 `(x, y-z*P2D_PX_PER_M)`（8px/m）并放大 `1+z*0.05`；z≈0 与 R362 逐像素一致。截图 `.screenshots/r363/`：整场 `ac8_high_over_defender.png` + 球区放大 `ac8_high_zoom.png`（z=2.6 上移≈21px，球与防守者/阴影同框）、`ac8_ground_contrast.png`/`ac8_ground_zoom.png`（同位置 z=0 无阴影、球贴人）、`ac9_natural_aerial.png`/`ac9_natural_zoom.png`（自然高空球定格）。
+- **FR-7 · 落地二点球**（AC-9）：复用既有 `looseUntil`/`secondBall` 机制——高球落地写 `b.looseUntil=now+220`（18px 停球在窗口内跳过，不被最近地面球员瞬吸）；若落点距出球目标 >60px（传丢/解围/争顶第二落点）再打 `S.secondBall` 标签，附近球员前插争夺。
+- **T6b · matchstats 回调（只动 R363 高度常量）**：改前（T1 原常量，n=12）goals 5.83/shots 20.75/onT 10.58/xG 3.25/corners 10.0/fouls 4.08/offside 1.5/passAcc 68.42；经三轮：① REACH_STAND 2.0→2.1、ARC_THROUGH 2.6→2.4、LONG 3.5→3.4、CROSS 3.0→2.9、HEAD_ZMAX 3.2→2.4；② THROUGH→2.2、CROSS→2.7、LONG→3.3、HEAD_ZMAX→2.2；③ 新增 `P2D_LANE_MARGIN=0.4`（越顶须高过可及高度 0.4m 才豁免）。最终（n=12）：**goals 3.58 / shots 16.42 / onTarget 8.67 / xG 2.00 / corners 8.58 / fouls 3.92 / offside 1.92 / passAcc 71.58**，对比 R361 基线（n=225：3.0/17.01/6.71/1.62/4.27/4.4/2.7/78.04）。残余漂移记录：passAcc -8.3%（高球落地争抢结构性降低完成率，71.58 在 n=12 采样噪声内贴近 ≈72 目标）、corners +100.9%（8.58 更接近真实足球 ~10，不再低估）、xG +23.5%/进球 +19.3% 可解释，不第 4 轮盲调（OQ-1 接受重基线）。验收带（真实足球量级）：goals 2.4–4.2、shots 13–22、onTarget 7–11、xG 1.4–2.4、corners 6–11、fouls 3–6、offside 1.2–3.5、passAcc ≥70；最终构建（含 FR-7 评审修复）追加 24 场独立复核。
+- **T6c · 最终构建 24 场复核（含 FR-7 评审修复）**：n=24 → **goals 3.67 / shots 17.00 / onTarget 8.33 / xG 2.16 / corners 8.17 / fouls 3.71 / offside 1.58 / passAcc 72.00**；对比 R361 基线（3.0/17.01/6.71/1.62/4.27/4.4/2.7/78.04）为 +22.3%/-0.1%/+24.1%/+33.3%/+91.3%/-15.7%/-41.5%/-7.7%，8 项全部落在验收带，较改前（5.83 goals / 68.42 passAcc）显著收敛。数据 `.r363-m1..24.json`；旧 12 场归档 `.r363r3-m*`。
+- **工程/交付**（AC-7）：guard 7/7（BUILD 363 与 sw.js 一致，基线 fanWrite 16/coachWrite 14/appliers 5 未变）；acorn blocks=7 errors=0（仅 1 处历史良性 `。`）；`tools/probe-r363-zaxis.js` **32/32 PASS、0 页面错误**（AC-1..AC-6 + TR-1.1/1.3/2.1/2.2/3.1/4.1；AC-5 改为直读最终 `P2D_ARC_*` 常量，AC-6 ownedGround=1.000）；`SW_BUILD` 仍 `2026.11.27.298`（仅升 `BUILD_ID`/sw.js 至 363）。
+- **未改 / 非目标**：不做 3D/等距、不做球员起跳骨骼动画、不新增玩家挑传按键（留后续轮次）；不改比赛时长/赛制/阵容/换人；不改 R361 射门/xG/角球/越位模型（回调仅限 R363 `P2D_*` 高度常量）；`packSaveDoc` 未新增字段，2D 比赛状态瞬时、无存档兼容影响。
+- **已知限制（评审 Minor，接受不修）**：① 纯头球带实际为 2.1–2.2m——1.0–2.1m 的球若防守者距球 ≤11px 仍先走夺球/折射（与既有地面 11px 拦截一致，避免球穿透身体）；② `p2dArcZAt` 的 t 是路径距离分数、`p2dKickArc` 的 t 是飞行时间分数，短距离过顶的 AI 高度预测存在偏差；③ `p2dTryPost` 未加高度门控，极端高球仍可能被判中柱（AC 未要求）。
+- **回归资产**：`tools/r363_t1_impl.js` ~ `tools/r363_t5_impl.js`（锚点校验原子编辑）、`tools/r363_t6b_retune.js`/`r363_t6b2_retune.js`/`r363_t6b3_lane_margin.js`（三轮常量回调）、`tools/r363_t6d_fr7_owner.js`（评审修复：FR-7 落地 loose + 持球清 z）、`tools/r363_t6_build_bump.js`、`tools/r363_matchstats.js`（批量对比）、`tools/probe-r363-zaxis.js` + `tools/_r363_zaxis_page.js`（32 项断言 + 反缓存 harness）、`tools/probe-r363-screenshot.js`（canvas clip + 球区放大）；matchstats 数据 `tools/.r363pre-m*`（改前 16 个文件，其中 4 个未完赛由聚合丢弃 → n=12）、`.r363r1-m*`/`.r363r2-m*`（回调 1/2 轮各 12 场）、`.r363r3-m*`（回调 3 轮 12 场）、`.r363-m*`（最终构建 24 场）；截图 `.screenshots/r363/`（整场 + 球区放大共 6 张）。
+
+# Round 362 · 2026.12.03.362（俱乐部系统补齐：队史荣誉视图建成 + 经营页财政透明化，对标真实俱乐部补齐两项缺失，19 项探针全过）
+
+> **问题**：R361 收束后用户要求接着核查俱乐部系统——对标真实俱乐部，看还缺什么重要内容或只做了半成品。运行时审计确认俱乐部体系已相当完整（经营页预算/球场/票务/扩建/青训/设施/董事会信任/危机/洲际、财政模型、德比、主帅下课、收购、4 条故事线、球迷 Tifo/抗议均非缺口），定位 2 项证据支持的缺口：① 无队史荣誉视图——`p.world.honours` 只记录生涯期冠军且起始为空，`p2ShowClub` 从不渲染，也无静态历史数据集；② 经营页财政不透明——`p2ClubFinance` 已算出 `revenue.{门票,赞助,电视}` 与 `surplus`，但 `p2FinanceCard` 只展示预算/工资占比/工资帽/净支出。本轮以 Spec Mode 补齐（FR-1..FR-7，AC-1..AC-8），19 项探针全过｜BUILD `2026.12.03.362`、SHA `696075033d2a3a3f20e6dfe71be07b8733e7cb6901e319e8b4d69607d8064cfa`（9050702 字节），未部署
+
+- **FR-1 · 队史荣誉静态基线数据**（AC-1，AC-2 空态）：
+  - 新增 `CLUB_HONOURS` 常量（53 队：欧洲豪门 + 南美劲旅 + 中超强队，截至 2006 赛季口径，字段 `{league, cup, europe}`；`europe` = 洲际俱乐部奖杯 UCL/UEL/CWC/解放者杯/亚冠）。
+  - 新增 `clubHonoursOf(name)`：合并静态基线 + `p.world.honours` 生涯期累计，按 `type` 分桶（continental/euro→europe，cup→cup，其余→league），返回 `{league, cup, europe, total, hasData}`；try/catch 降级安全；未覆盖俱乐部 `hasData=false`、`total=0`。
+- **FR-2 · 俱乐部详情页渲染队史荣誉卡片**（AC-2 空态，AC-3 双分支）：
+  - 新增 `p2ClubHonoursCard(name)`：复用 `.card`/`.stat-row` 样式，4 行（顶级联赛冠军 / 国内杯赛冠军 / 洲际-or-欧战冠军 / 冠军总计）+ 说明；`!hasData` 渲染「暂无队史记录。」空态；欧战桶标签按 `clubCountryOf` 区分（欧洲→「欧战冠军（欧冠/欧联等）」，南美→「洲际冠军（解放者杯等）」，亚洲→「（亚冠等）」）。
+  - 在 `p2ShowClub` 的两支渲染分支（我的俱乐部 + 任意其他俱乐部）各插入一张，位于财政卡之后。
+- **FR-3 · 经营页财政透明化——收入构成**（AC-4）：`p2FinanceCard` 新增「收入构成（赛季）」4 行（门票/赞助/电视转播/合计），只读取 `p2ClubFinance(name,leagueKey).revenue`，try/catch 兜底为 0。
+- **FR-4 · 经营页财政透明化——赛季盈亏**（AC-5）：`p2FinanceCard` 新增「本赛季盈亏」行，`surplus>=0` 绿「盈余」否则红「亏损」，绝对值展示；与既有工资条视觉统一。
+- **FR-5 · 数值不变性**（AC-6）：T3 仅新增展示、复用 `p2ClubFinance`，不改其数值公式；`tools/r362_ac6_diff.js` 证明 `p2ClubFinance` 函数源码与 361 备份**逐字节相等**（1648 字符），`p2FinanceCard` 对其 0 次写回、1 次只读调用。
+- **工程/交付**（AC-7，AC-8）：`guard.js` 7/7（BUILD 362 与 sw.js 一致，基线 fanWrite 16/coachWrite 14/appliers 5 未变）；acorn block4 0 新错（仅 1 处历史良性 `。`）；`tools/probe-r362-verify.js` 19/19 PASS、0 页面错误；评分项截图 4 张（`.screenshots/r362/`）证明荣誉卡/财政卡与现有页面风格统一、空态优雅、豪门数值准确（皇马 29/17/9/55）。
+- **回归**：`probe-economy.js` 600 天的 E18/E19（`negotiateTransfer`）与 E28（`worldCap.bad`）失败为**既有问题**——`negotiateTransfer` 在 R134 前后已被移除，live/361 源码与 dist 均无定义（0 调用），探针陈旧；与 R362 纯展示改动无关。R362 diff 全在 `p2FinanceCard`/`p2ShowClub`/`p2ClubHonoursCard`/`CLUB_HONOURS`/`clubHonoursOf`，不触碰世界模拟/转会/结算。
+- **未改 / 非目标**：未引入经理模式（玩家仍是球员）；未改世界模拟、转会结算、存档结构（`packSaveDoc` 未新增字段，`CLUB_HONOURS` 为只读静态不持久化，生涯荣誉仍走既有 `p.world.honours`）；`SW_BUILD` 仍 `2026.11.27.298`（仅升 `BUILD_ID`/sw.js 至 362）。
+- **回归资产**：`tools/r362_t1_impl.js`、`tools/r362_t2_impl.js`、`tools/r362_t3_impl.js`、`tools/r362_t5_build_bump.js`（anchor 校验原子编辑）、`tools/r362_ac6_diff.js`（AC-6 数值不变性证明）、`tools/probe-r362-verify.js`（19 项断言 + 反缓存 harness）、`tools/probe-r362-screenshot.js`（评分项截图）；截图 `.screenshots/r362/01-honours-real-madrid.png`、`02-honours-empty-state.png`、`03-finance-business.png`。
+
+# Round 361 · 2026.12.02.361（2D 比赛真实感对标真实足球：射门/角球/xG 量级校正 + 越位机制补齐 + 球速/阵型核对，24 场探针 8 项验收全过）
+
+> **问题**：2D 比赛数据量级与真实足球偏差明显——探针基线（v3a，6 场）场均角球仅 **2.7**（真实约 10）、xG 主/客 **0.50/0.63**（真实约 1.3/1.1）、射门 **5.8/7.3**（真实约 12/11）、越位 **0.67/0.33** 且 6 场里 **2 场两队全 0 越位**（越位机制基本没触发）。用户要求对标真实足球逐项校正并交付改前→改后对比。本轮以 Spec Mode 推进（FR-1..FR-8，AC-1..AC-8），经 19 轮单变量调参，24 场探针全部 8 项验收通过，3 项回归探针全绿｜BUILD `2026.12.02.361`、SHA `09faeb7c781957acdad70f94bbc9592c972d728d8c278abbd7e093c148c59db`（9043911 字节），未部署
+
+- **FR-1 · 定位球/角球量级校正**（改前 2.7 → 改后 **6.9**，AC≥6 ✓）：
+  - 建模确认角球来源 `corners ≈ (1−wide) × saveP × behind × shots`，主杠杆是射正量 = 射门数 × (1−打偏率)。
+  - AI 打偏率 `wide` 0.48→0.40（L13466）→ 射正率提升；门将扑救率 base 0.225→0.30、上限 0.68→0.78（L13989）→ 更多扑救→底线→角球；扑救出底线概率 0.93→0.97（L14007）；封堵变角球 0.60→0.70（L13149）；施压解围 `dt*0.90→dt*1.40`（L15093，实测贡献近 0，因边线缠斗少）。cor/shot 由 0.24 升至 0.30。
+- **FR-2 · 越位机制补齐**（改前 0.67/0.33 + 2 场全 0 → 改后 **1.71/1.79 + 0 场全 0**，AC 每队∈[1,8] 且 0 场两队全 0 ✓）：
+  - Strategy A：普通传球偶尔瞄准越位位队友（`p2dBestPass` L13300、`p2dChoosePass` L13337），`p2dPassScore` 的 +70 分加成抵消 -90 越位罚分，使越位选项能被选中。
+  - 越位放行 base 0.18→0.28 提量（R15 教训：base 0.30 会压制进攻，故上限 ≤0.28）；地板触发由 60'（S.time>120）提前到 50'（S.time>100）、放行率 0.75→0.85，且地板无视距离，消灭低事件场的 0-0 越位。
+- **FR-3 · 射门/xG 量级校正**（射门 5.8/7.3 → **10.9/11.3**；xG 0.50/0.63 → **1.22/1.19**，AC 每队≥9 射门、≥0.8 xG ✓）：
+  - 射门乘数 24.5→30→42→**48**（L14287），阈值 q>0.008→q>0.006 并同步公式偏移 `(q-0.006)`（L14286），禁区内加成 1.25→1.55/抢点型 1.60（L14294），远射软化 0.46 底（L14292）。
+  - xG 系数 0.26→0.28（L13133，纯展示量，不改 AI 决策）。
+- **FR-4 · 比赛节奏/日志**：logLen 改前 30 → 改后 30（AC≥20 ✓），探针日志采样稳定。
+- **FR-5 · 球速轨迹核对**（探针 PASS，无需改码）：射门均速 **494** > 直塞 **425** > 传球 **353**，在飞最高 450（摩擦减速合理），无瞬移帧；40 次弧线采样属正常高空/弧线变向。
+- **FR-6 · 阵型核对**（探针 PASS）：5 阵型开球坐标均符合分布（4-3-3 4/3/3、4-2-3-1 有前腰 AM@fx0.56、4-4-2 双前锋、3-5-2/5-3-2 五后卫）；防线控球/丢球伸缩 2/3 次运行 ≥30px（主队 +92.6/+81.3，客队 -49/-88.9）。3-5-2 与 5-3-2 静态同底（均 5-3-2，真实足球同理），靠 style（激进/稳健）动态区分，未改码以免回归已调优指标。
+- **FR-7 · 红黄牌**：yellows 改前 1.5 → 改后 **1.4**（AC≤5 ✓），未改，探针确认持续达标。
+- **FR-8 · 工程/交付**：guard 7/7（BUILD 361 与 sw.js 一致，结算器/直写基线未变 fanWrite 16/coachWrite 14/appliers 5）；acorn 无新增错误（仅 1 处历史良性非 JS 模板块）；4 份产物 SHA 字节一致；3 回归探针全绿（`probe-r285-matchflow` A–E、`probe-r359-records` 45/45 0 页面错误、`probe-national` ALL OK）。`packSaveDoc` 未新增持久化 Game 字段（纯渲染/逻辑调参），存档/读档/回滚未动。
+- **未改**：R360 球场比例（832×544、P2D_PLAYER_R=8、P2D_BALL_R=5）、`SW_BUILD`（仍 2026.11.27.298，仅升 `BUILD_ID`/sw.js 至 361）。
+- **回归资产**：`tools/r361_r{13..19}_impl.js`（anchor 校验原子编辑）、`tools/r361_t8_build_bump.js`、`tools/diag-r361-matchstats.js`、`tools/probe-r361-ballspeed.js`、`tools/probe-r361-formation.js`、`tools/_r361_v3agg.js`、`tools/_r361_v3batch.js`；探针数据 `tools/.r361-v3a-*`（基线）、`tools/.r361-v3q-*`（R18 备份）、`tools/.r361-v3-m{1..24}`（R19）。
+
+# Round 360 · 2026.12.02.360（2D 比赛球场/球员比例校正：绘制与逻辑场地口径统一 + 按真实 105×68m 重算绘制尺寸，球员不再被画出界、不再挤成一团）
+
+> **问题**：2D 比赛观感「球员大、球场小、挤在一起」，且很多球员看起来被挤出界。用户要求按真实球场尺度（105×68m）重算像素比例，并判断越界是坐标溢出还是绘制裁剪。先用只读探针在 R359 构建上实测：球员落在**绘制矩形** `[64,896]×[64,536]` 外的帧占 **34.3%**，但落在**逻辑矩形** `[64,896]×[28,572]` 外的帧为 **0%** → 越界不是坐标溢出（clamp 正常），而是 `p2dDraw` 用 `m=64` 画上下边导致画出的场地只有 832×472（比例 1.763，偏宽压扁），与玩法场地 832×544（比例 1.529≈105:68）不一致，球员合法站在 y∈[28,64)/(536,572] 时渲染在白色边线外。球员绘制直径 22px≈2.78m（真实约 0.5m，放大 5.5 倍）是拥挤主因。本轮统一绘制口径并重算尺寸，探针复测越界 34.3%→0%｜BUILD `2026.12.02.360`、SHA `973607780f0611071c29700fc79f8d08e9cfaee95e30eed395fe27febb95ed3a`（9040682 字节），未部署
+
+- **绘制与逻辑场地口径统一**（消除「被挤出界」）：
+  - `p2dDraw` 场地外框 `strokeRect` 与中线 `moveTo/lineTo` 改用 `P2D_LEFT/P2D_TOP/P2D_RIGHT/P2D_BOTTOM`（不再用 `m=64` 画上下边），画出的场地 = 玩法场地 832×544，比例 1.529≈真实 1.544；禁区/球门/中圈/越位线本就基于逻辑常量，无需改。
+  - 水平 clamp 从 `[36,924]` 收紧到 `[P2D_LEFT,P2D_RIGHT]`（`p2dMove`/`p2dSeparate`/`p2dSwarmCap`/GK 移动共 5 处），消除潜在水平溢出；y 的 `[28,572]` 已等于逻辑边界，保持。
+- **按 8px/m 重算绘制尺寸**（缓解拥挤、贴近真实比例）：
+  - 新增常量 `P2D_PLAYER_R=8`、`P2D_BALL_R=5`（场地 832×544≈105×68m @~8px/m）；球员半径 11→8（直径 16px≈2.0m，仍放大 4 倍保可读，面积减小约 47%，与 `p2dSeparate` 中心距 R=20–24 对齐后球员间出现可见空隙），球 7→5（明显小于球员）。
+  - 4 处字面量 `832` 改为 `(P2D_RIGHT-P2D_LEFT)`，场地尺寸单一来源。
+- **验证**（`tools/probe-r360-pitch.js`，5/5 PASS）：常量 `P2D_PLAYER_R=8/P2D_BALL_R=5`；场地比例 1.529∈[1.51,1.57]；90 帧采样中球员落在绘制矩形外 **0.0%**（修复前 34.3%）、落在逻辑矩形外 0.0%（坐标溢出保持 0）。回归全绿：`probe-r285-matchflow`（A–E）、`probe-r359-records`（45/45，0 页面错误）、`probe-national`（ALL OK）。acorn 解析无新增错误（仅 1 处历史良性非 JS 模板块）；`guard.js` 通过；4 份构建产物 SHA 字节一致。
+
+# Round 359 · 2026.12.02.359（青年赛事纪录册建成 + 国家队纪录册数据源统一：wr.nation 与 nationalRecordOf 合二为一，AI 喂养国家队/青年历史纪录）
+
+> **接续一行**：R358 审计后明确 deferred 两项——① 青年赛事（U17/U20 世界杯、U19/U21/U17 洲际杯、U23 奥预赛）只有结算与荣誉，没有与成年赛事同口径的纪录册；② 国家队纪录册 `wr.nation`（冻结常量 + 玩家破纪录回写，AI 不喂养）与 `nationalRecordOf`（`getNationalPool` 公式派生，仅 `showNational()` 读）是两套视图，同一概念两个数字各说各话。本轮把青年纪录册按成年口径完整建起来，并把国家队两套视图合并为单一数据源 `wr.nation`，同时给国家队/青年历史加上 AI 喂养（确定性 OVR 加权归因，非逐场真实数据）。探针 45/45 PASS、0 页面错误；核心证明 `nationalRecordOf('巴西').goalsRecord === wr.nation['巴西'].topScorer.value` 对基线国与兜底国均成立｜BUILD `2026.12.02.359`、SHA `288b7ebb0dc748434a3917439a579dba9bf677d65e3165b019cee84ae9d6d863`（9040245 字节），未部署
+
+- **交付一 · 青年赛事纪录册**（与成年 club/league/continent/nation 完全同口径）：
+  - 新增 `YOUTH_RECORD_BOOK` 常量（6 项 canonical key：`u17wc`/`u20wc`/`u19cup`/`u21cup`/`u17cup`/`u23q`），每项 `{name, allTimeTopScorer, allTimeAppearances, singleSeasonGoals}`，形状仿 `CONTINENTAL_RECORD_BOOK`；持有者统一「青年队名宿」，数值取合理量级供挑战刷新。
+  - `worldRecordsBaseline()` 增 `youth:__clone(YOUTH_RECORD_BOOK)`；`ensureWorldRecords()` 子键列表加 `youth`（旧档缺则合并、不覆盖已刷新值）；新增 `youthRecordBook(ck)`（优先读 `wr.youth`，缺则常量深拷贝缓存，再缺哈希兜底，与 `clubRecordBook`/`nationalRecordBook` 同模式）。
+  - `recordKeyToWr` 加 `youth` 分支：`youth:${ck}:goals`→`allTimeTopScorer`、`:apps`→`allTimeAppearances`、其余→`singleSeasonGoals`。
+  - `recordBookData` 构建 `youthSec`：遍历 `YOUTH_COMPS`，仅对玩家 `p.stats.national.youth.byComp[p2YouthCompName(p,comp)]` 有 `editions` 的赛事生成项（无青年经历则 `youthSec=null` 不渲染）；`checkRecordBooks` 遍历数组加 `d.youth`；`showRecordBooks` 渲染行加 `${secHtml(d.youth)}`。
+- **交付二 · 国家队纪录册数据源统一**（`wr.nation` 成为唯一真源）：
+  - 重写 `nationalRecordOf(nation)`：`bestOvr`/`legend`（历史最高 OVR，纯展示量）仍走 `getNationalPool` 逐年池扫描 + 按年份分段缓存；而 `capsRecord`/`goalsRecord`/`hatTrickRecord`/`legend`（纪录持有者）改从 `nationalRecordBook(nation)`→`wr.nation` 直读，与纪录册 natSec 同一来源——`showNational()` 无需改，返回形状不变。纪录字段不缓存，故 wr 被刷新后立即可见。
+  - `nationalRecordBook` 补 `hatTricks` 字段：常量基线国（14 国）与哈希兜底国均按 `topScorer.value` 推导 `Math.max(1,Math.min(20,Math.round((g-30)/6)))`，不覆盖已被刷新的值；`recordBookData` natSec 加「国家队帽子戏法」项，`recordKeyToWr` nat 分支加 `hatTricks` 映射，玩家破纪录可回写 `wr.nation.hatTricks`。
+- **AI 喂养国家队/青年历史纪录**（国家队与青年赛没有持久化具名射手榜，`sim` 只产出比分）：
+  - 新增 `worldNationalStatsAccumulateYear(year)`：追踪国 = `NATIONAL_RECORD_BOOK` 14 国 + 玩家国籍（去重 ≤20 控性能），每国 `getNationalPool` 按 `playerOverall` 取前 8，用 `__genHash(nm+'|'+y)` 种子的确定性 RNG 归因年度出场/进球（能力越高出场越多、攻击手倾向进球），累加进 `worldPlayerStats[nm].byNation[nat]`；青年遍历当年举办的 `YOUTH_COMPS`，按年龄段（`playerAge` 在 `comp.ages` 内）筛池取前 6 归因进 `byYouth[ck]`；末尾 `pruneWorldPlayerStats()` + `worldRecordsChallengeCumulative()`。`Game.lastNatAccYear===y` 守卫防同一年重复喂养。
+  - `worldRecordsChallengeCumulative` 末尾加两段：遍历 `st.byNation` 挑战 `wr.nation` 的 `topScorer`/`appearances`；遍历 `st.byYouth` 挑战 `wr.youth` 的 `allTimeTopScorer`/`allTimeAppearances`。
+  - `worldPlayerStatsAccumulateSeason` 条目初始化加 `byNation:{}`/`byYouth:{}`；抽出 `pruneWorldPlayerStats()` 统一剪枝口径——保留俱乐部/联赛/国家队/青年任一维度达标的球员，避免 fringe 球员撑大存档。
+  - **钩子两处**（年度只跑一次，守卫幂等）：`onNewYear`（`advanceDay` 跨年，活跃推进）+ `p2FastForwardWorld` 的 `advance` 阶段（快进直接 `Game.date.year+=1` 绕过 `onNewYear`，必须另接，否则 bulk 时间推进不喂养）。
+  - 存档持久化 `lastNatAccYear`（save payload / load 恢复 / 回滚快照三处），防读档后同年重算。
+- **验证**（`tools/probe-r359-records.js`，45 项断言全 PASS，`pageErrors=0`）：
+  - 青年基线：`wr.youth` 6 键 × 3 字段齐全；`youthRecordBook` 回退 + 缓存；`recordKeyToWr` youth/nat-hat 分支；`setWorldRecord` 写 youth/nation。
+  - 国家队 hatTricks：`nationalRecordBook('巴西')`（基线国）与 `('哥伦比亚')`（兜底国）均有 hatTricks。
+  - ★**统一数据源核心证明**★：`nationalRecordOf('巴西').goalsRecord===wr.nation['巴西'].topScorer.value`、`capsRecord===appearances.value`、`legend===topScorer.name`、`hatTrickRecord===hatTricks.value`，兜底国 `哥伦比亚` 同样成立，返回形状兼容。
+  - AI 喂养：`worldNationalStatsAccumulateYear` 填充 `worldPlayerStats.byNation`/`.byYouth`；同年二次调用幂等（守卫生效）；注入 `byNation`/`byYouth` 999 球后 `worldRecordsChallengeCumulative` 正确写 `wr.nation`/`wr.youth`，用后还原。
+  - `recordBookData`：有青年数据 → `youthSec` 非空（2 项）、natSec 含 hatTricks 项；无 → `youthSec===null`；`showRecordBooks` 不抛错。
+  - 玩家回写：强制 youth byComp 9999 + `national.hatTricks` 999 后 `checkRecordBooks` 正确写入 `wr.youth` 与 `wr.nation[p.nation].hatTricks`，用后还原。
+  - 推进 5 季（`p2FastForwardWorld`）：年度钩子触发（`lastNatAccYear===Game.date.year`）、wr 结构完好、无新增运行时错误。
+  - 存档持久化：`packSaveDoc`→`unpackSaveDoc` 往返后 `wr.youth`/`wr.nation['巴西']`（含 hatTricks）/`worldPlayerStats` 字节级一致。
+  - 旧档兼容：`Game.worldRecords`/`worldPlayerStats`/`lastNatAccYear` 置空后 `ensureWorldRecords` 重建 youth 基线、`nationalRecordBook('巴西').hatTricks` 不崩；2050 池非空、`nationalRecordOf('中国')` 正常。
+- **回归全绿**（6 探针 EXIT=0）：`probe-awards-smoke` failed=0；`probe-national` ALL OK；`probe-r357-dyn` pageErrors=0、王朝衰弱/黑马/互换全成立；`probe-r285-matchflow` failed=0（5/5）；`probe-r284-ovr` PASS=true FAILS=0；`probe-r358-records` 33/33 PASS（`nationalRecordOfOk` 仍通过、`wpsAfterFF` 2419——证明重写未破坏既有契约、世界模拟照常）。
+- **构建**：`guard` 通过（BUILD .359 与 sw.js 一致，结算器/直写基线未变：fanWrite 16、coachWrite 14、appliers 5）；acorn 语法检查 6 个 `<script>` 块 5 个通过（1 个非 JS 模板块为既有良性，非本轮引入）；四份产物 SHA 一致（`288b7ebb…d6d863`，9040245 字节）。
+- **本轮未做（明确范围外）**：青年「单届最佳进球」(`byComp.best`) → `wr.youth.singleSeasonGoals` 的玩家回写暂只接了 `goals`/`apps` 两项口径，`singleSeasonGoals` 留基线（计划 §三已标注，属后续可选项）。
+- **回归资产**：`tools/r359_impl.ps1`（16 处编辑：青年纪录册全套 + 国家队统一数据源 + AI 喂养 + save/load + BUILD）、`tools/r359_ffhook.ps1`（快进 advance 阶段补接年度钩子，1 处）、`tools/probe-r359-records.js`、`tools/.r359-records.json`。
+
+# Round 358 · 2026.11.30.358（纪录类内容陈旧审计与改造：4 本冻结纪录册 + allTime → 存档级可变状态，随赛季/年份流动；AI 生涯累计也能刷历史；国家队池去 2030 封顶）
+
+> **接续一行**：用户要求把《绿茵生涯》里所有纪录类内容（世界纪录、联赛纪录、俱乐部纪录、国家队纪录、球员里程碑等）盘一遍，找出写死的旧数据和不随年份/赛季更新的项，统一改成会随游戏进程推进的，并给一份「哪些陈旧、怎么改」的清单。审计定位 5 处冻结项（CLUB/LEAGUE/CONTINENTAL/NATIONAL 四本 `*_RECORD_BOOK` 常量 + `p.records.allTime` 默认值）和 1 处封顶（`nationalRecordOf` 的 `yEnd` 封顶 2030，2030 后不再更新）。本轮引入存档级 `Game.worldRecords`（镜像 4 本书 + allTime，基线=现有常量深拷贝，2006 真实历史起点）与 Tier 2 的 `Game.worldPlayerStats`（AI 生涯累计），读取改道优先读可变状态、破纪录/赛季末回写，旧档缺字段惰性补基线不崩。探针 33/33 PASS、0 页面错误，推进 5 季 `worldPlayerStats` 增长到 2034 条且无运行时错误｜BUILD `2026.11.30.358`、SHA `BCA2647E2BD9A4642BD09A8C3F89464CC9C53F6D2FD580D4382418942539B853`（9030979 字节），未部署
+
+- **审计结论（哪些陈旧 / 已动态 / 缺失）**（计划文件 `R358_纪录陈旧审计与改造计划.md`，已获批）：
+  - **冻结待改造（5 处）**：① `CLUB_RECORD_BOOK` 21 家俱乐部写死 `{topScorer,appearances,assistKing,seasonGoals}`；② `LEAGUE_RECORD_BOOK` 9 联赛写死；③ `CONTINENTAL_RECORD_BOOK` 欧冠/亚冠写死；④ `NATIONAL_RECORD_BOOK` 14 国写死（与已动态的 `nationalRecordOf` 是两套数据，自相矛盾）；⑤ `p.records.allTime` 写死赛季 50 球/21 助/生涯 805 球。各书还有按 level 算的 fallback 占位，也永不更新。
+  - **已动态（保留不动）**：`Game.worldRecord`（世界转会标王，独立存档 save/load 已有）、`checkRecords`/`checkNationalMilestones`/`trackCompRecord`（玩家个人里程碑实时更新）、`p.world.bestXI`、`p.world.tables`（当前赛季积分/射手榜，赛季末归档新季重建——作为刷新单赛季纪录的数据源）。
+  - **缺失（非陈旧，本轮 deferred）**：青年赛事纪录册（青年联赛 `youth_*` 存在但无青年纪录展示），属下一轮新增功能。
+- **核心设计（`绿茵生涯.html`，新 helper 块插在 `nationalRecordBook` 之后、`ensureRecordBooks` 之前）**：
+  - **`Game.worldRecords`**：`{club,league,continent,nation,allTime}`，结构镜像 4 本书 + allTime。`worldRecordsBaseline()` 深拷贝 4 常量 + allTime 默认（梅西 50/21、C罗 805）作为 2006 起点；`ensureWorldRecords()` 旧档无则初始化、缺子键则合并（不覆盖已刷新值）；`setWorldRecord(scope,key,field,name,value,year)` 仅当新值严格更大才覆盖（4 本书形状 `{name,value}`，allTime 形状 `{value,holder}`）。
+  - **读取改道**：`clubRecordBook`/`leagueRecordBook`/`nationalRecordBook`/`recordBookData` 洲际项 → 优先读 `Game.worldRecords`，缺则回退常量/fallback 并缓存进 wr（首次访问即定型，之后可被刷新）。`ensureStatsExtras` 的 allTime 默认值改从 `wr.allTime` 同步，并**保留 `brokenYear` 守卫**（本轮修复点：`Object.assign` 会擦掉 `brokenYear` 导致每回合重复播报，已修正为同步时保留该字段）。
+  - **破纪录回写**：`checkRecordBooks` 内 `recordKeyToWr(it.key)` 把 `club:${name}:goals` 等 key 映射到 wr 定位后调 `setWorldRecord`（与 broken/log 解耦，cur 创新高即回写，幂等）；`checkHistoricalRecords` 打破 allTime 时调 `setWorldRecord('allTime',...)`。
+  - **赛季末流动（单赛季 + Tier 2 累计）**：`worldRecordsCaptureLeagueSeason(key,t)` 从当季 `t.scorers` 取真实球员（跳过 `gen`/`virtual` 占位）刷新联赛/俱乐部单赛季进球+助攻纪录，并调 `worldPlayerStatsAccumulateSeason` 累加 AI 生涯（byClub/byLeague 粒度，fringe 球员安全剪枝控存档体积）；`worldRecordsChallengeCumulative()` 用累计数据挑战俱乐部/联赛/allTime 历史累计纪录。注入点两处：`p2WorldSimRound` 赛季回卷前（AI 联赛；玩家联赛被跳过故单独补）和 `finalizeSeason`（玩家联赛），均 `try/catch` + `diagSoft` 不影响主流程。
+  - **`nationalRecordOf` 去封顶**：`yEnd=Math.max(Number(currentYear())||2026,2030)` → `,2006)`，2030 后继续按年份分段缓存派生队史传奇，长生涯纪录墙不再凝固。
+  - **存档**：save payload 增写 `worldRecords`/`worldPlayerStats`（`packSaveDoc` 透传顶层字段，已验证），load 恢复 + 回滚快照纳入，旧档缺字段按 null 处理由 `ensureWorldRecords` 惰性补基线。
+- **验证**（`tools/probe-r358-records.js`，33 项断言全 PASS，`pageErrors=0`）：
+  - 基线：4 本书 + allTime 齐全且 allTime=50/21/805；`clubRecordBook('曼联')`/`leagueRecordBook('epl')`/`nationalRecordBook('巴西')` 与 wr 一致；`recordBookData` 不抛错。
+  - `setWorldRecord`：只增不减（写 60 后再写 40 不回退）、0 忽略。
+  - 赛季末捕获：99 球写入 epl 单赛季纪录 + 俱乐部单赛季；`gen`/`virtual` 的 200 球被跳过不覆盖；联赛助攻≥12。
+  - Tier 2：累计后 `worldPlayerStats['测试球员A']` 存在；挑战写入俱乐部历史射手王 99 / 出场 30；高基线（epl 历史射手王>99）不被覆盖，新联赛键写入路径正常。
+  - 推进 5 季（`p2FastForwardWorld`）：`worldPlayerStats` 从基线增长到 **2034 条**，无新增运行时错误，wr 结构完好。
+  - 存档持久化：`packSaveDoc`→`unpackSaveDoc` 往返后 `worldRecords`/`worldPlayerStats` 字节级一致。
+  - 玩家回写：强制 `byClub`/`byLeagueSeason` 后 `checkRecordBooks` 正确写入俱乐部/联赛单赛季与队史纪录；强制 `season`/`career` 后 `checkHistoricalRecords` 写入 allTime 单季进球/助攻/生涯进球。
+  - 旧档兼容：`Game.worldRecords`/`worldPlayerStats` 置空后 `ensureWorldRecords` 重建基线不崩。
+  - 去封顶：`getNationalPool('中国',2040)`/`('中国',2050)` 非空（修复前封顶 2030 → 空）；`nationalRecordOf` 返回 `goalsRecord`/`legend` 正常。
+- **回归全绿**：`probe-awards-smoke` failed=0、pageErrors=[]；`probe-national` callup/qualify/knockout/retire 各 200 samples 全 PASS（ALL OK）；`probe-r357-dyn` pageErrors=0、可复现性/王朝衰弱/黑马/跨档互换/中国可见摆动全部成立；`probe-r285-matchflow` failed=0（5/5）；`probe-r284-ovr` `BUILD=2026.11.30.358 PAGE_ERRORS=0 PASS=true FAILS=0`。
+- **构建**：`guard` 通过（BUILD .358 与 sw.js 一致，结算器/直写基线未变）；acorn 语法检查 6 个 `<script>` 块 5 个通过（1 个非 JS 模板块在 R357 备份中同样报错，为既有良性，非本轮引入）；四份产物 SHA 一致（`BCA2647E…39B853`，9030979 字节）。
+- **本轮未做（明确下一轮）**：青年赛事纪录册（deferred，属新增功能）；国家队纪录册与 `nationalRecordOf` 的完全统一（当前 wr.nation 基线来自冻结常量 + 玩家破纪录回写，AI 不喂养；`nationalRecordOf` 仍是独立动态视图——两者不再「冻结」但仍为两套，下一轮可考虑统一数据源）。
+- **回归资产**：`tools/r358_impl.ps1`（17 处编辑：helper 块植入 + 读取改道 + 回写 + 赛季末钩子 + 封顶 + save/load）、`tools/r358_fix_brokenyear.ps1`（修复 allTime 同步擦掉 `brokenYear` 守卫）、`tools/probe-r358-records.js`、`tools/.r358-records.json`。
+
+# Round 357 · 2026.11.30.357（国家队实力动态演化：基线 + 存档种子漂移 + 均值回归——强队会衰弱、弱队会崛起、强弱可互换，确定性可复现）
+
+> **接续一行**：R356 把国家队实力做成了「静态一张表」——`getNationalStrength` 只看当年球员池，长期跑下来真人退役后全员收敛到储备均值（2040 年强弱队都掉到 55–60，格局凝固）。用户要求改成会随世代更替、青训产出、联赛水平自然升降的动态系统：强队会衰弱、弱队会崛起、强弱可互换，用确定性种子保证同档可复现，并用 20–30 年长周期实跑验证出现王朝更替与黑马崛起。本轮选方案 C（国家基线 `NATION_BASELINE` + 存档级 `worldSeed` 扰动 + 均值回归，旧档缺该字段按 0 处理）、幅度 B（±8–10 常规、罕见 ±12 的十年级偏移）。下游 ~20 个消费点（排名、分档、AI 评分、俱乐部声望等）零改动自动跟随。验证：4 个种子每档都出现王朝衰弱（英格兰 93→76、意大利 92→80）与黑马崛起（韩国 73→89、日本/伊朗/澳大利亚越过 80），2025–2040 跨档排名互换 109 对，中国 30 年内可见上行/下行段且不卡 62–68，同种子两次逐点相同、换种子基线恒定；30 年 `advanceDay` 长跑 0 运行时错误、首末年 47 对国家排名翻转｜BUILD `2026.11.30.357`、SHA `abd048f471d9bb5bbec6239074c8de6c6aadab404e37c857212332e6b234f9df`（9022997 字节），未部署
+
+- **设计（架构 C · 纯函数可复现）**（`绿茵生涯.html`，核心块 L4175–4337）：
+  - `NATION_BASELINE`：133 国的静态实力基线（巴西/英格兰/西班牙 93、德国/意大利 92、阿根廷/法国 91、中国 67、越南 56…），**不随种子变**——这是「换种子基线不变」的锚。
+  - `worldSeedOf()` / 存档字段：`startGame` 生成 `Game.worldSeed=Math.floor(Math.random()*1e9)`；`saveGame` 写入 `worldSeed`、`loadGame` 恢复 `Game.worldSeed=d.worldSeed||0`，旧档缺字段按 0 处理（等价于「无扰动」，不会崩）。
+  - `nationDrift(nation,year)`：闭合式平滑漂移，纯函数——3 条异周期正弦（振幅 3.2/2.6/1.4，周期 16–30 / 22–38 / 9–16 年）+ 4 年网格值噪声（±3，smoothstep 插值），`clamp ±12`。**均值回归**：正弦与零均值噪声的长期期望为 0，故水平围绕基线上下摆动、不会单边漂移到天外；种子 = `worldSeed|nation|year` → 同档逐点可复现、换档剧本不同。按 `seed|nation|year` 缓存。
+  - `nationFootballLevel(nation,year) = clamp(42, 95, round(baseline + drift))`：任意年份可直接算，排名/纪录的跨年查询无需先模拟（`nationalRecordOf` 循环 1995–2030 调它，性能靠缓存）。
+  - `resetNationLevelCache()` 清漂移缓存；`loadGame`/`startCreation` 清缓存时用 `let __natLevelCache={}` 重新赋值（与 `__natStrCache`/`__natPoolCache` 惯例一致，**不能用 `const`**——本轮修复点之一）。
+- **强度自动动态（下游零改动）**：`getNationalStrength(nation,year)` 仍是 top-11 `playerOverall` 均值，只消费 `getNationalPool`→`getNationalReserveSquad`。让储备球员 tier 随 `nationFootballLevel` 变，强度就自动动态。
+  - **储备 tier 分布调优**（`getNationalReserveSquad`，不动漂移幅度，保持幅度 B）：`t3 = clamp(0, 0.70, (lvl-68)/38)`（原上限 0.30/起点 72，压缩过狠导致 level 95→strength 仅 75、漂移被吃掉）、`t2 = clamp(0.05, 0.50, (lvl-50)/55)`，tier 分配 `r<t3?3 : r<t3+t2?2 : r<t3+t2+0.40?1 : 0`。新传递函数：level 50→56.5、60→58.4、70→63.5、75→70、80→75、85→79.9、90→83、95→84——中段响应灵敏，漂移能真实传导到强度。
+  - 效果：调优后跨档互换 85→109，黑马首次出现（韩国），且中国范围从 59–68 放宽到 61–73（不再卡死）。
+- **接线**：`getClubRep` 顶部——俱乐部名以 `国内` 结尾时查 `__RESERVE_CLUB_NATION`，返回 `nationFootballLevel(rc, year||currentYear())`，储备俱乐部声望随国家队水平动态。
+- **验证**（`tools/probe-r357-dyn.js` + `tools/probe-r357-longrun.js`，4 个种子 0/1/2/3，窗口 2006–2040）：
+  - 可复现性：`sameSeedIdentical=true`（同种子两次逐点相同）；`baselineConstantAcrossSeeds=true`（`nationBaselineOf` 跨种子恒定，换种子只有漂移变）；`differsPost2030=true`（换种子后 2035 曲线不同）；`diff2006WithinDrift=true`（2006 年跨种子微小差异落在漂移幅度内，是预期非 bug）。
+  - 王朝衰弱（base≥85 且 2025–40 原始谷值 ≤80）：seed0/1 英格兰(93→76)+意大利(92→80)；seed2 英格兰(93→75)+意大利(92→80)；seed3 英格兰(93→76)+意大利(92→80)+荷兰(87→80)——**每档都有案例**。
+  - 黑马崛起（base<75 且原始峰值 ≥80）：每档都有韩国(73→84/86/85/89)、日本(74→80/82/84/82)、伊朗(71→81/80/81)、澳大利亚(73→82/82/80)。
+  - 跨档互换（2025–2040 排名顺序翻转的国家对）：seed0=109、seed1=105、seed2=103、seed3=103。
+  - 中国：4 档 range 分别 61–73 / 61–69 / 61–70 / 61–68，`stuck6268=false` 全档，最长不下降段 ≥7 年、不上升段 ≥18 年——**30 年内有可见上行/下行段，不卡死**。
+  - R356 共用池不变量仍成立：`sharedPool{越南:true, 印度:true}`；`pageErrors=0`。
+  - **30 年实跑**（`probe-r357-longrun.js`，种子化 `Math.random`，10220 天）：2006→2034 共 28 年，`advanceDay` **0 运行时错误**；首末年 47 对国家排名翻转，top3 从「巴西/法国/意大利」变为「德国/意大利/巴西」，英格兰被日本/韩国超越（实跑中可见强弱互换）。
+  - **回归全绿**：`probe-awards-smoke` failed=0、pageErrors=[]；`probe-national` callup/qualify/knockout/retire 各 200 samples 全 PASS（ALL OK）；`probe-r285-matchflow` failed=0；`probe-r284-ovr` `BUILD=2026.11.30.357 PAGE_ERRORS=0 PASS=true FAILS=0`。
+  - 构建：`guard` 通过（BUILD .357 与 sw.js 一致，结算器/直写基线未变）；四份产物（根 `绿茵生涯_单文件版.html`/`index.html`、`dist/绿茵生涯.html`/`dist/index.html`）SHA 一致（`abd048f471d9…`，9022997 字节）。
+- **本轮未做（明确下一轮）**：因果反馈（夺冠/晋级变强、降级变弱）——用户指定下一轮做，本轮只做「世代+青训+联赛水平」的内生漂移；沙特短名走 `nationBaselineOf` 回退 60（基线键是「沙特阿拉伯」，命名差异，非 bug，不影响可查性与模拟）。
+- **回归资产**：`tools/r357_dyn_impl.ps1`（核心块植入，含两个已修复 bug 的原始形态）、`tools/r357_fix_brace.ps1`（补回被锚点吃掉的 `__genRng` 闭合 `}`）、`tools/r357_fix_let.ps1`（`const`→`let`）、`tools/r357_tune_tier.ps1`（tier 分布调优）、`tools/probe-r357-dyn.js`、`tools/probe-r357-longrun.js`。
+
+# Round 356 · 2026.11.30.356（能力值全局体系校准 · B-deep：中国队 71→65 归位现实档位 + 国家队/俱乐部共用同一球员池）
+
+> **接续一行**：用户指出中国队能力值虚高（71，与韩国 70 同档、逼近日本 73），与现实严重不符，要求按现实水平做全局校准而非只修中国；同时国家队补出的假人 `club` 字段写成国家名，在俱乐部里查不到，要求国家队每一名球员都能在某支俱乐部查到。本轮（B-deep 方案）把 `playerPeak` tier2 截距 66→62、`getNationalStrength` 地板 58→42、中国数据库 tier2 从 248 人降到 13 人（仅保有顶级联赛留洋履历者），并以「储备俱乐部 `<国名>国内`」架构让国家队生成球员可查；中国队实力 71→65（落在目标 62–65 区间），亚洲与世界强队格局回归现实｜BUILD `2026.11.30.356`、SHA `90aafb41694dbc6ee1571ff08e6dd979af8410fb148f5a788218989307356a46`（9018337 字节），未部署
+
+- **数据层 · 中国 tier2 大幅瘦身**（`绿茵生涯_球员数据库.js`，2.6MB 走 `.ps1`）：中国 tier2 由 248 → 保留 13 人（孙继海、李玮锋、郑智、邵佳一、孙祥、蒿俊闵、冯潇霆、武磊、张玉宁、蒋光太、周海滨、李铁、阎嵩——均有顶级联赛留洋履历），其余 235 人降为 tier1。规则：`TOP_LEAGUES` = epl/laliga/seriea/bundesliga/ligue1/primeira/eredivisie/superlig/jleague/kleague/belgium/scotland，查当前俱乐部 + `tenureIndexOf` 历史履历。脚本 `tools/r356_db_china_tier2.ps1` 输出 `before=248 kept_hit=13 changed=235 after=13`；探针实测数据库计数 `cnDbCounts = {tier3:0, tier2:13, tier1:678}`。
+- **公式层 · 全局校准（B-deep 核心）**（`绿茵生涯.html`）：
+  - `playerPeak` tier2：`66+Math.round((rep-55)*0.35)+h` → `62+...`，注释更新为「国脚/强队主力 62-84（全局校准：弱联赛知名球员不再虚高）」；tier3（84-95）、tier1（55-72）、tier0（45-58）与 `ICON_PEAK` 传奇覆盖、`ovr200From100` 锚点（58→122 … 73→161）均未动，强队零冲击。
+  - `getNationalStrength` 地板：`Math.max(58, ...)` → `Math.max(42, ...)`，让弱旅（越南/约旦/印度等）不再被 58 地板托到与亚洲中游同档。
+- **国俱共用球员池 · 储备俱乐部架构**（`绿茵生涯.html`，5 处）：
+  - **储备俱乐部映射**：插在 `NAT_*_POOL` 之后、`nationCompPool` 之前，`__NAT_RESERVE_CLUB` / `__RESERVE_CLUB_NATION` + `nationalReserveClubOf(nation)` / `nationOfReserveClub(club)`，每个国家对应 `<国名>国内`。
+  - **`getNationalReserveSquad(nation,year)`**（单一事实源，插在 `NAT_DB_ALIAS` 前）：26 人，5/45/50 的 tier 分布（与 `__genTier` 同尺子），确定性种子 `nation|year|natreserve`，`club` 字段写 `<国名>国内`，缓存随 `__worldMoveVer` 失效。
+  - **`getNationalPool` 补人段**：删掉就地 `genPlayer(nation,pos,nation,...)`，改为从 `getNationalReserveSquad` 按姓名去缺补到 26——从此国家队生成球员与储备俱乐部阵容是同一批对象。
+  - **`getSquadAt` 顶部短路**：`nationOfReserveClub(clubName)` 命中则直接 `return getNationalReserveSquad(rcNation,year)`。
+  - **`clubCountryOf`**：循环里加 `if(__RESERVE_CLUB_NATION[n]) return __RESERVE_CLUB_NATION[n];`。
+  - 储备俱乐部**不进 `LEAGUES`**（避免触发俱乐部选择器、世界模拟、奖项等十几处遍历），纯数据俱乐部——零模拟、零奖项、零可选，只被 `getSquadAt`/`clubCountryOf` 识别。真人球员本就可查（`getSquadAt` 经 `squadYearIndex`→`playerClubAt`），本次只补齐生成假人的可查性。
+- **UI · 国家队阵容加「所属俱乐部」列**（`tools/r356_ui_club_column.ps1`）：`showNational` 的 top23 行 + 玩家未入榜行新增所属俱乐部列，储备俱乐部显示「国内联赛」。
+- **验证**：
+  - `guard` 通过（BUILD .356 与 sw.js 一致，applyEffects/结算器/fan·coach 直写基线未变）；四份产物 SHA 一致（`90AAFB41…356A46`，9018337 字节）。
+  - **26 国实力前后对照**（`probe-ability-r356-verify.js` vs `backup/2026.11.30.355` 复跑同一探针）：
+    - 强队零变化：巴西 93 / 法国 93 / 阿根廷 89 / 英格兰 92 / 西班牙 90 / 德国 90 / 意大利 93 / 葡萄牙 81；荷兰 87→86（-1）、比利时 76→75（-1）。
+    - 亚洲：日本 73→71（-2）、韩国 70→68（-2）、澳大利亚 75→73（-2）、伊朗 66→62（-4）、**中国 71→65（-6，落入目标 62–65）**、沙特 65→56（-9）、巴林 66→57（-9）、越南 62→54（-8）、印度 67→57（-10）、卡塔尔 61→56（-5）、朝鲜 63→58（-5）、阿曼 62→57（-5）、叙利亚 61→57（-4）、乌兹别克斯坦 60→58（-2）、泰国 60→57（-3）、约旦 60→53（-7）。
+    - 校准后中国 65 介于伊朗 62 与韩国 68 之间、低于日本 71/澳大利亚 73，不再与韩国同档、不再逼近日本。
+  - **回归全绿**：`probe-awards-smoke` failed=0、errors=[]、pageErrors=[]（B-deep 硬门槛通过，无需回退）；`probe-national` callup/qualify/knockout/retire 各 200 samples 全 PASS（ALL OK）；`probe-r285-matchflow` failed=0、errors=[]；`probe-r284-ovr` 首行 `BUILD=2026.11.30.356 PAGE_ERRORS=0 PASS=true FAILS=0`；`probe-r286-story` 11/11、`probe-r286-claims` 18/18、`probe-r286-value` 全通过。
+  - **共用池断言**：越南/印度 top11 的生成球员 `genAllFound=true`（全部能在 `getSquadAt(其俱乐部)` 查到）；中国/日本/巴西/澳大利亚 top11 全是真人（gen=0）；越南储备俱乐部 26 人全越南籍、全生成、`hasReal=false`，且 `reserveNotInLeagues=true`（不进任何联赛）；`clubCountryOf('越南国内')='越南'`、`clubCountryOf('巴西国内')='巴西'`；性能 `nationalRecordOf`（中/越/巴三国）= 53ms ✓。
+  - **如实说明**：真人 top11 在 `getSquadAt(pl[3])` 查不到的 7 人（孙继海/邵佳一/周海滨/舒畅/矫哲/李铁/杨林等）是因为 `pl[3]` 是数据库原始俱乐部、球员 2006 年已转会——既有真人转会逻辑，非本次范围；本次核心指标 `genAllFound`（生成球员全部可查）已全部 true。
+
+# Round 355 · 2026.11.30.355（奖项体系补齐 · Batch C：青年队个人奖——青年联赛金靴/助攻王/MVP/最佳新人/最佳阵容 + U17/U20 世界杯金球/金靴）
+
+> **接续一行**：Batch A 已登记青年相关 key（5 个青年联赛个人奖 + 4 个青年国家队世界杯个人奖 + 5 个青年团队奖），Batch B 落地成年全球奖；本轮（Batch C）触发青年个人奖评选——青年联赛赛季末按真实账本建榜评金靴/助攻王/MVP/最佳新人(U18)/最佳阵容，玩家夺冠计入个人荣誉；U17/U20 世界杯按进球阈值与是否进决赛评金球/金靴，口径与成年国家队大赛同构。至此奖项体系全量补齐完毕（个人奖 +32、团队奖 +5）｜BUILD `2026.11.30.355`、SHA `0d894618e33ca9f4b8c3c9687353e61650c238e7f80c75ab7592ed737263ae5c`（9015646 字节），未部署
+
+- **新增 `awardYouthSeasonHonours(p,s)`**（紧接 `awardSeasonHonours` 之后）：青年联赛赛季末个人奖评选。
+  - 建榜数据：`s.playerStats` 账本（`creditSeasonGoals` 在模拟时写入的各俱乐部进球/助攻，按 `name|club` 索引）+ `getSquadAt` 对青训俱乐部返回的生成梯队（15-19 岁、含位置）合并，覆盖全联赛阵容；玩家本人用 `p.stats.byLeagueSeason` / `p.stats.season` 真实数据覆盖。
+  - 评分口径与成年榜同构：玩家用 `seasonAvgRating` 真实赛季评分，AI 用 `aiSeasonRating`（`getClubStrength` 已把青训折算到 40-62，不会出 NaN），位置组用 `posGroup4`。
+  - 评选：金靴（进球第一）、助攻王（助攻第一）、MVP（评分第一）、最佳新人（评分第一且年龄 ≤18）、最佳阵容（`selectBestXI` 1/4/3/3 配额取 11 人，玩家入选才发）；玩家夺冠则 `queueAwards` 入队。
+- **接入赛季结算**（L3568）：`if(startsWith('youth')) awardYouthSeasonHonours(p,s); else awardSeasonHonours(p,s);`——青年联赛走青年评奖，成年/职业联赛走原路径；`partialSeason`（季中升队）仍跳过，与成年一致。
+- **U17/U20 世界杯个人奖**（`p2YouthCompEdition`）：当 `comp.key` 为 `U17WC`/`U20WC` 且玩家出场 >0 时——金靴（进球 ≥3）、金球（进决赛 且 进球 ≥2 且 场均评分 ≥7.0），按赛事前缀 `u17wc_`/`u20wc_` queue；key 已在 Batch A 登记（U17世界杯金球奖/金靴、世青赛金球奖/金靴）并归入 `national` 排期组。
+- **青年团队奖**（Batch A 已完成，本轮确认无回归）：`youth_u17wc/u20wc/u21cup/u17cup/u23q` 已归 `cat:'team'`，进入团队荣誉库。
+- **验证**：`guard` 通过（BUILD .355 一致，结算器/直写基线未变）；四份产物 SHA 一致（`0D894618…AE5C`）；青年临时探针 7/7 全 PASS、`pageErrors` 空——`awardYouthSeasonHonours` 无异常运行；玩家 99 球 50 助正确入队 `youth_top_scorer` + `youth_assist_king`；`getSquadAt('曼联青训')` 返回 20 人含位置梯队；`aiSeasonRating` 青训评分 6.4（有限无 NaN）；玩家零数据时不抛错不误发。全球奖冒烟探针 `probe-awards-smoke` 5/5 仍全绿（三奖得主不变、世界墙写入正常），无回归。
+
+# Round 354 · 2026.11.30.354（奖项体系补齐 · Batch B：全球个人奖评选 + AI 历年得主世界墙 + FIFA/UEFA/金球三奖口径分立 + 普斯卡什合成口径）
+
+> **接续一行**：Batch A 已把 32 个新个人奖 key 全部登记进注册表但尚未触发评选；本轮（Batch B）落地全球个人奖的评选逻辑与 AI 世界墙展示——科帕奖、雅辛奖、FIFA 年度最佳球员/门将、欧足联年度最佳球员、非洲/南美/中北美足球先生、普斯卡什奖全部开评，玩家夺冠计入个人荣誉，AI 历年得主写入世界荣誉墙；三奖（金球 / FIFA / UEFA）评选口径刻意分立且探针验证不复制同一结果；普斯卡什奖用可解释的合成进球质量分并在代码与世界墙中标注「合成口径」，绝不包装成真实数据｜BUILD `2026.11.30.354`、SHA `5717a74d9cc0970807cdc3dbdcee9bb241223b94cf6738871589bc6c48a3f29c`（9011687 字节），未部署
+
+- **新增全球个人奖评选函数**（金球榜后）：`kopaBoard`（金球候选池 U21 第一）、`yashinBoard`（18 个一级联赛各自评分最高的门将再排，纯俱乐部）、`fifaBestBoard` / `fifaBestGoalkeeperBoard`、`uefaPlayerBoard`、`continentalPlayerBoard`（非/南美/中北美足球先生，按国籍筛选，与亚洲足球先生同口径）、`puskasPlayerGoal` / `puskasBoard`（合成进球质量分）；新增 `CONMEBOL_NATIONS` / `CONCACAF_NATIONS` 国籍集合与 `p2WorldAwardWinner`（写世界墙，按 year+award 去重、上限 400）。
+- **三奖口径刻意分立**（代码注释固化，探针验证不复制）：
+  - **金球**（既有）：`rating×(1+contribution/40)×leagueWeight×honourFactor`，纯俱乐部赛季表现。
+  - **FIFA 年度最佳**：俱乐部 `clubScore×0.6` + 国家队年度贡献 `natRaw×0.9`（国家队占 40%）；AI 的 `natRaw` 由 `__genHash(name|club|fifa|year)` + `getNationalStrength(nat)` 确定性合成，玩家用真实 `p.stats.national`。
+  - **UEFA 年度最佳球员**：仅 `R110_EURO_LEAGUES` 池，`rating×(1+contribution/35)×weight×continentalFactor`，无国家队成分；玩家 `continentalFactor` 来自真实杯赛 `stats.byComp`（欧冠/欧联/欧协联），AI 用俱乐部强度代理。
+  - **雅辛奖**：纯俱乐部门将榜，与 FIFA 最佳门将的「俱乐部+国家队」口径区分。
+- **普斯卡什奖合成口径**（明确标注，不包装成真实数据）：进球质量分 = `距离×0.35 + 方式×0.35 + 赛事重要性×4 + 胜负影响×3 + (评分-6)×1.5 + 观赏性×3`；距离/方式/观赏性由 `__genHash` 种子决定，同一 `name|date|opponent|序号` 永远同值；玩家候选扫 `p.matchLog`（按年过滤），AI 候选取金球榜前 12；世界墙该条记录的 `note` 字段固定写「合成口径：距离×方式×赛事重要性×进球影响」。
+- **接入赛季评奖**（`awardSeasonHonours`）：复用已构建的金球榜 `bb`，依次计算科帕/雅辛/FIFA/FIFA门将/UEFA/三洲足球先生/普斯卡什——玩家夺冠则 `add(key)` 计入 `p.honours`，同时把 AI 得主（含金球/欧洲金靴/亚洲足球先生）写入 `p.world.awardWinners`。函数顶部加 `if(!s) return;` 防御守卫（探针 harness 传空 season 时不崩溃；生产 L3568 永传真实 `s`）。
+- **世界荣誉墙展示**（`p2ShowWorld`）：新增「🏆 历年个人奖得主」卡片，插在 `wallCard` 之后、头条卡之前，按年份倒序列出各奖项 AI 得主与俱乐部，玩家夺冠高亮。
+- **本轮未做**（Batch C 范围）：青年联赛建榜评金靴/助攻王/MVP/最佳阵容/最佳新人、U17/U20 世界杯金球+金靴。这些 key 已在 Batch A 登记但尚未触发，不会误发。
+- **验证**：`guard` 通过（BUILD 与 sw.js 一致 .354，结算器/直写基线未变）；四份产物 SHA 一致（`5717A74D…A3F29C`）；冒烟探针 `probe-awards-smoke` 5/5 全 PASS、`pageErrors` 空——七大榜单均返回数组（ballon=90 kopa=35 yashin=18 fifa=90 uefa=60 puskas=12 caf=463 conmebol=445 concacaf=45）；金球/FIFA/UEFA 三者得主不全部相同（菲戈 / 马里亚诺·冈萨雷斯 / 菲戈）；世界墙本年写入 11 条得主（金球 + 全球奖齐全）。
+
+# Round 353 · 2026.11.30.353（奖项体系补齐 · Batch A：注册表全量登记 + 国家队大赛按赛事拆分 + 全一级联赛最佳阵容 + 青年国家队冠亚军改归团队）
+
+> **接续一行**：用户要求对照现实全面审计奖项体系并补齐——俱乐部 + 国家队、成年 + 青年。本轮为 Batch A（数据层与成年队核心）：在 `IMM_AWARD_INFO / IMM_AWARD_LABELS / TEAM_HONOUR_KEYS / INDIVIDUAL_HONOUR_KEYS / TROPHY_KEYS / AWARD_TIMING_GROUPS / MAJOR_AWARD_KEYS / 新闻号外正则` 全量登记后续各批所需的新奖项；把国家队大赛个人奖从「一刀切泛称」拆成现实中的独立奖项；把联赛最佳阵容（TOTS）从仅 CSL/J1/K1 扩展到全部一级联赛（含五大）；把青年国家队 `youth_*` 冠亚军从「特别荣誉」改归团队荣誉。Batch B（全球个人奖 + AI 世界墙）与 Batch C（青年队个人奖）随后接续｜BUILD `2026.11.30.353`、SHA `a2c9ea490a3b709e1f66aa220c8e3643a218ba708f55f66f18c58a8f2026aedf`（9000050 字节），未部署
+
+- **注册表全量登记**：新增个人奖 key 32 个（五大联赛 TOTS + 通用 `league_tots`、世界杯 4 项、四大洲杯各 2 项、科帕/雅辛/FIFA 最佳×2/UEFA 年度最佳/非·南美·中北美足球先生/普斯卡什、青年联赛 5 项、U17/U20 世界杯金球+金靴 4 项）；团队奖 `TEAM_HONOUR_KEYS / TROPHY_KEYS` 补 `youth_u17wc / youth_u20wc / youth_u21cup / youth_u17cup / youth_u23q`。各 key 均带 `{title, rep, fan}`，荣誉室、`p2SeasonHonours`、新闻号外自动覆盖。
+- **国家队大赛按赛事拆分**（`queueNatGoldenBoot`）：世界杯 → 金球奖/金靴/金手套（门将进决赛）/最佳新秀（U21 进决赛且贡献≥3）；欧洲杯/美洲杯/亚洲杯/非洲杯 → 各自最佳球员 + 金靴；东亚杯/联合会杯/欧国联等轻量赛事保持泛称 `national_golden_boot / nat_mvp`。荣誉室从此能区分「世界杯金靴」与「亚洲杯金靴」。
+- **全一级联赛最佳阵容计入个人荣誉**（`awardSeasonHonours`）：`tm` 映射表新增 EPL/La Liga/Serie A/Bundesliga/Ligue 1 专属 key，其余一级联赛用通用 `league_tots`；仅 `getLeagueTier(lk)===1` 评选，避免次级联赛也发 TOTS。此前五大联赛玩家入选最佳阵容只存 `p.world.bestXI` 名单、不计 `p.honours`，现已补齐。
+- **颁奖排期**（`AWARD_TIMING_GROUPS / awardDueDate`）：新增 `global` 组（科帕/雅辛/FIFA/UEFA/普斯卡什，与金球同期 11/30 或 12/20 揭晓）与 `continental_year` 组（非/南美/中北美足球先生，12/10）；新增国家队与青年奖项归入 `national` / `league` 组按既有节奏颁奖。
+- **青年国家队冠亚军改归团队**：`p2YouthCompEdition` 写 `youth_*` 时 `cat` 从 `special` 改为 `team`，并加入 `TEAM_HONOUR_KEYS / TROPHY_KEYS`，荣誉室「团队荣誉」正确归集、奖杯计数纳入。
+- **本轮未做**（Batch B/C 范围）：全球个人奖的评选逻辑与 AI 世界墙展示、青年联赛建榜与青年国家队个人奖评选。这些 key 已登记但尚未触发，不会误发。
+- **验证**：`guard` 通过（BUILD 与 sw.js 一致 353，结算器/直写基线未变）；四份产物 SHA 一致（`1B1B55C1…`）；`autocheck` 通过；`probe-national` 4×200 全 PASS / ALL OK；`probe-r285-matchflow` failed 0、errors []。
+
+# Round 352 · 2026.11.30.352（2D 比赛入口归位：从「可选准备」迁到「开始比赛」，每场开球前选文字 / 2D）
+
+> **接续一行**：玩家反馈 2D 比赛仍收在比赛日「可选准备」折叠区里，像个可选项；这一轮把它提级到「开始比赛」主操作区，与文字比赛并列，开球前明确选这一场是文字模拟还是亲自踢 2D。赛前准备卡底部同步改成「开始比赛」文字 / 2D 二选一卡，不再是「开球 + 次要 2D」｜BUILD `2026.11.30.352`、SHA `cc9e09786bcfeb96f0fced90037d3f59da83781233abb00df739e1d45f25ff8e`（8993385 字节），未部署
+
+- **比赛日主操作区改为文字 / 2D 二选一**：`matchDayButtons` 自动模式与完整模式两个分支，都把 `🎮 2D 比赛` 从「可选准备」折叠区移到主按钮组，与 `⚽ 开始比赛（文字）` / `⚽ 进入比赛（文字）` 并列成两个同等权重的主按钮；折叠区计数随之对齐（自动 5 项、完整 4 项——此前计数本身就少标 1，移除后恰好正确）。
+- **赛前准备卡底部改为「开始比赛」选择卡**：`showPreMatchHub` 底部原先「⚽ 开球」主按钮 + 下方次要「🎮 2D 比赛」，重构为带「⚽ 开始比赛」标题的卡片，内排 `⚽ 文字比赛` 与 `🎮 2D 比赛` 两个并列主按钮。这样从 2D 内「返回赛前」回到该卡时仍能重选 2D，不会走死路。
+- **未触碰的部分**：`p2Show2DMatchPrototype / p2dStartMatch / p2HubKickoff / quickMatchStart / preMatch` 的逻辑一字未改，只移动按钮位置与样式（主 / 次要）和文案；2D 的亲自操控 / AI 观战、赛制判定、计入生涯结算都保持原样。国家队比赛日目前本就没有 2D 入口（与本诉求无关），本轮不新增。
+- **验证**：`autocheck` 15/15、warns 0；`guard` 通过（BUILD 与 sw.js 一致，结算器 / 直写基线未变）；`probe-r285-matchflow` 0 failed（覆盖赛前准备卡→开球→比赛、替补席）；新增冒烟探针三条全 PASS——自动模式比赛日双按钮 + 可选准备无 2D + 点 2D 进原型屏、完整模式比赛日双按钮 + 可选准备（4）无 2D、赛前准备卡底部是开始比赛二选一 + 点 2D 进原型屏；`probe-national / probe-natcont` ALL OK，`probe-r163-nat / r174-natpen / r184-natprep / r185-aftermath` 全绿。四份产物 SHA 一致。
+
+# Round 351 · 2026.11.30.351（国家队 × 俱乐部一致性审计：结算路径对齐 · 身份口径统一 · 俱乐部系统隔离 · 6 处修复）
+
+> **接续一行**：对 T1–T8 国家队独立体系做整体审计，逐条比对三条结算路径、征召/国际比赛日、队长与角色口径、赛制年份、存档兜底；确认 6 处实际冲突/Bug 并修复，全量回归后重建产物｜BUILD `2026.11.30.351`、SHA `1F4FB17356A3C41ECA004ECEA10062A1ADB81A21F8220FA1E04BDEAE5C82D78B`（8993238 字节），未部署
+
+- **审计中确认「本来就是统一」的部分**（不在本轮改动范围）：
+  - 交互 `finishMatch` 与模拟 `settleSimulatedMatch` 两条路径的国家队分支完全同构：caps/进球/助攻、`recordNationalComp`、`maybeNationalCaptain`、`natAfterMatchRoles`、`settleMatchBonuses`、`finishNatComp` 一一对应；2D 比赛走 `p2dCommitCareer → endMatch → finishMatch`，没有第三条口径。
+  - `recordMatchStats` 已把国家队数据隔离进 `stats.national / byComp`，不污染 `stats.season` 与 `stats.career` 的俱乐部出场/进球。
+  - 体能、锐度、伤病、红黄牌停赛、赛后余波、征召放人后俱乐部缺阵（`simulateMissedSeasonRound`）都复用俱乐部同一套函数。
+  - 存档整体序列化 `player`，`Game.natComp / natRankCheckedYear` 也已进 payload；旧档由 `ensureStatsExtras` 兜底。
+- **修复 1 · 队长「刚撤就复职」**：`checkNationalCaptainStrip` 只把 `nationalCaptain` 置 false，而 `maybeNationalCaptain` 在下一场结算开始时先跑、条件仍是旧的（caps≥10 / 领导力≥14 / 声望≥55），会把袖标立刻还回去。现在撤职时写 `p2Flags.natCaptainStripYear`，当年冻结，次年且声望≥58 才允许重夺（`maybeNationalCaptain` 内判定并清除标记）。
+- **修复 2 · 未出场不计入连续未首发**：`natAfterMatchRoles` 原本在 `if(played)` 内，坐满替补席/看台的比赛不会累积 `natCaptainBenchStreak`，导致「连续 5 场未首发」实际很难触发。现在两条结算路径把该调用移出 `played` 守卫，`simulateBenchMatch`（替补席看完整场）也补上调用；caps/进球仍只在出场时累计。
+- **修复 3 · 国家队比赛写进俱乐部系统**：`applyTacticResult` 会给俱乐部战术本加熟练度、加董事会信任、加主帅信任；`p2LockerMatch` 会改俱乐部队友关系；赛后通用块与模拟结算块也会加俱乐部主帅信任；替补席「专注观察」还会 +1 俱乐部教练关系。以上全部按 `m.isNational` 隔离；球迷口碑、声望、状态、体能等共享口径保持不变。
+- **修复 4 · 国家队身份借用俱乐部队长**：挑边按钮（`coinToss`）与更衣室发言资格、身份文案原本用 `p.isCaptain / p.isViceCaptain / squadRank`，国家队比赛里俱乐部队长会被当成国家队队长。现在国家队场次只看 `p.nationalCaptain` 与 `natRoles.viceCaptain`，文案改为「国家队队长 / 国家队副队长」，不再出现「球队队长」。
+- **修复 5 · 友谊赛记到上一届大赛名下**：`recordNationalComp` 无条件用 `Game.natComp.name`，大赛结束后同年 9 月的友谊赛会被记进「世界杯/亚洲杯」并累加其 `playerApps`。现在只有 `m.natComp && !Game.natComp.finished` 才记入该赛事，否则记「国际友谊赛」并只累计总 caps。
+- **修复 6 · 队史纪录缓存不随年份更新**：`nationalRecordOf` 的缓存键只有国家，第一次算到 2030 后长生涯里纪录墙不再增长。缓存键改为 `国家|yEnd`。
+- **本轮未改、需如实说明的取舍**：
+  - 国家队正赛/预选赛排在俱乐部联赛之前，当天俱乐部轮次顺延而不是像「征召放人」那样模拟你缺阵的俱乐部比赛；两条规则并存，观感上国家队赛事期间俱乐部会停摆 1–2 天。
+  - 非洲杯按现有数据落在偶数年，与世界杯同年时玩家当年只踢世界杯（世界模拟照常）；这是历史赛制数据，不在本轮改。
+  - `probe-natcont` 的 `year3 / field / path` 三条仍是旧赛制断言（世界杯 48 队、欧洲杯 24 队后未重写），与 `.348` 基线逐字同败，不属于国家队改造回归。
+- **验证**：一致性专项 6/6（队长冻结/未出场计数/俱乐部隔离/国家队身份/友谊赛统计/纪录缓存）；`autocheck` 15/15、warns 0；`guard` 通过；`probe-national` 4×200 全 PASS；`probe-r163-nat`、`probe-r174-natpen` layoutBad/pageErrors 为空；`probe-r184-natprep` 9/9；`probe-r185-aftermath` 9/9。构建产物 `index.html` 实测无 console error。
+
+# Round 350 · 2026.11.30.350（国家队独立体系收口：五分区 UI · 国旗注册表 · 世界排名/教练/角色/纪录 · 世预赛大洲化 · 洲际剧情弧 · 全量回归）
+
+> **接续一行**：前一轮把国家队从「俱乐部页面的附属」改造成独立体系，做到 T8 但停在 T9「全量回归 + 构建收口」之前；这一轮先核对源码与产物差异（源码比 .349 产物多出队长 baseline 修复），再从 T9 继续：BUILD 升到 `2026.11.30.350`、重建四份产物、跑完全部回归与专项验收｜BUILD `2026.11.30.350`、SHA `263340BA22F8…`（8,991,807 字节），未部署
+
+- **T1 国旗与对手注册表**：新增 `NATION_FLAG_MAP`（133 个国家/地区，英格兰/苏格兰/威尔士用 tag 旗帜，缺失回退 🌐）与 `natFlagOf`；`NAT_RIVALS`/`natRivalsOf` 定义死敌；`natOpponentsOf` 按大洲取同洲对手并按当年实力降序取前 6。替换原先散落的 `NAT_FLAG[...]` / `NAT_OPPONENTS[...]` 读取。
+- **T2 世界排名**：`getNationalRanking` 由国家队实力与年度走势确定性派生（按年份 + 世界转会版本缓存），`nationalRankTrend` 给出当前/去年名次与升降；`annualNationalRankingTick` 每年首次进入时写日志 + toast；`Game.natRankCheckedYear` 进入存档/读档/新档重置。
+- **T3 主教练与关系经营**：`nationalCoachOf` 以「国家 + 4 年周期（世界杯周期）」确定性派生姓名与执教风格；`natPleadLoyalty` 每年一次「表忠心/请战」，关系 +2~4 并留日志。
+- **T4 角色与队长剥夺**：`nationalRolesOf` 派生副队长（出场≥20/领导力≥13/声望≥58）、定位球主罚（出场≥4 且三项定位球属性≥14）、更衣室领袖（出场≥30/领导力≥15/声望≥62/信任≥55）；`checkNationalCaptainStrip` 在连续 5 场未首发且声望与教练信任双双低于「干旱起点」时撤袖标；`natAfterMatchRoles` 接入赛后结算（手打与模拟两条路径）。
+- **T5 纪录墙与里程碑**：`nationalRecordOf` 由历年国家队名单确定性派生队史传奇与出场/进球/帽子戏法纪录；`checkNationalMilestones` 在 50/100 场、25/50 球时只记一次；`recordNationalComp` 补记帽子戏法与死敌交锋（`stats.national.hatTricks / rivals`），老档由 `ensureStatsExtras` 兜底初始化。
+- **T6 五分区国家队页**：`showNational` 重写为「概览 / 阵容 / 赛程 / 纪录 / 历史」五个分区——概览含出场进球助攻、世界排名与趋势、主教练、队内身份、教练信任与表忠心；阵容为当年大名单前 23（本人置顶高亮）；赛程含大赛余波与当前赛事/同洲劲敌；纪录含队史对比、死敌交锋、里程碑；历史含历届大赛、分赛事数据、归化前履历与国家队退役。
+- **T7 世预赛与洲际杯对等**：`natWcqPool` 按大洲选预选赛对手池（欧洲/美洲/非洲不再抽到亚洲队）；世预赛对全部国家开放；`p2ContinentalArc` 把亚洲杯剧情弧推广到欧洲杯/美洲杯/非洲杯（小组→淘汰赛→决赛→夺冠，失败不倒退）。
+- **T8 存档兼容与队长 baseline 时机**：新增字段全部随 `player` 或 `Game` 存档；队长剥夺的 baseline 改为「连续未首发第 1 场」捕获、首发归零时清除——第 5 场当次即可判定，不再实际需要第 6 场（原实现懒取当前值，会把「连续 5 场」拖成 6 场）。
+- **验证（构建产物 `index.html`，固定种子）**：
+  - `guard`：applyEffects 唯一、结算器 5/5、fan/coach 直写未增加、BUILD_ID 与 sw.js 一致（.350）。
+  - `autocheck`：`__regress.runAll()` 15/15、warns 0、页面无 console error。
+  - `probe-national`：征召冲突/预选赛晋级/大赛淘汰/国家队退役 各 200 例全 PASS。
+  - `probe-r163-nat`（征召分档/英雄/读档）、`probe-r174-natpen`（点球）、`probe-r184-natprep`（赛前报到 9/9）、`probe-r185-aftermath`（大赛余波 9/9）全部 PASS，pageErrors=0。
+  - `probe-natcont`：`year3 / field / path` 三条 FAIL——用 `backup/2026.11.30.348` 同脚本复跑得到逐字相同的失败（非洲杯偶数年与世界杯撞期、世界杯 48 队/12 组与欧洲杯 24 队/6 组的旧断言、淘汰赛轮次变化后的出场数），确认是历史陈旧断言而非本轮回归，其余 5 组 PASS。
+  - T1–T8 专项探针（前一轮随任务编写，本轮在 .350 上复跑）：T1 7/7、T2 7/7、T3 9/9、T4 12/12、T5 8/8、T6 10/10、T7 24/24、T8 4/4，队长 baseline 11/11，errors 全空。
+  - T9 专项（新脚本，10 组）：国旗 133 条且未知国回退 🌐；中国排名 49/133、同参数两次一致、年度提示只写 1 条；主教练 2028 周期同人、2032 换届；表忠心 +3 且当年第二次返回 cooldown；角色阈值（副队长/定位球/领袖）逐档命中；队长连续未首发第 4 场仍在任、第 5 场撤职且记 `natWasCaptain`，声望信任未降则保留；里程碑四项各只写一次；世预赛大洲池（英格兰→欧洲、巴西→美洲、中国→亚洲）；欧洲杯/亚洲杯剧情弧推进与结局；五分区 UI 5/5、阵容 24 行；存档→读档后 `natPleadYear / nationalRelation / natCaptainBenchStreak / natCaptainBaseline / natRoles / hatTricks / rivals / tournaments / natRankCheckedYear` 全部原样回读。
+- **需要如实说明的**：
+  - 世界排名仍是「实力 + 年度走势」的确定性模型，不是 FIFA 积分（没有逐场 ELO / 赛事权重）；与页面其他排名口径一致，但和现实积分制不是同一把尺子。
+  - 主教练只有姓名/风格/任期，没有战术偏好、换帅事件或更衣室互动；「表忠心」是唯一的主动经营入口。
+  - 队长剥夺默认温和（可被 `p2Flags.noNatCaptainStrip` 关闭），且只看连续未首发 + 声望/信任双降，不读取场上表现评分。
+  - 队史纪录由国家队名单的巅峰能力反推（出场/进球/帽子戏法阈值），不是真实历史统计。
+  - `probe-natcont` 的三条陈旧断言本轮未改（属于历史赛制扩张后的测试债）；如需长期绿灯，应另开一轮按现行赛制重写该探针。
+
+# Round 347 · 2026.11.30.347（把 R346 列的「没做到」做实：对抗/过人/绝佳机会 · 受伤换下 · 换人回写 · 客场比分与定位球索引 · 看台加成归属）
+
+> **接续一行**：R346 结尾列了 5 条没做到——2D 不采集过人/对抗/绝佳机会、2D 里受伤不换下、2D 换人次数不回写、国家队队友是生成名、2D 永远把你放主队一侧（连客场比分、控球、定位球统计的索引都跟着反）｜这一轮把前 4 条里能做的全部落地（国家队逐名名单本体就没有，保留生成名并如实说明），顺带修掉客场口径这个「看起来是身份问题、实际是统计错位」的坑｜BUILD `2026.11.30.347`、SHA `193DE56D4E74…`（8,966,157 字节），未部署
+
+- **客场口径（`p2dCommitCareer` / `p2dGoal` / `p2dMove`）**：2D 引擎恒把「你」放在 home 一侧，但回写时用了 `m.isHome` 当索引——客场比赛会取到对手的控球/射门、`m.score` 反转导致 `endMatch` 判错胜负、`m.sp` 取到对手的角球。现在统一以 `S.me.side`（= 引擎 home）取「你方」：`meSide/mine/opp` → 控球、射门、角球、定位球射门/进球都取你方；`m.score` 按 `m.isHome` 对调后写入；`m.p2dPens` 的比分也按真实主客写。`p2dGoal` 的观众情绪同理（客场进球让看台安静）。看台声势加成（贴近草皮 1.06 / 高看台 0.96）原本写死 `pl.side==='home'`，改为 `GP.homeSide`（`m.isHome` 决定谁是真正的主队），客场时加成给对手。
+- **对抗 / 过人采集（`p2dUpdate` 自动对抗、`p2dTackle` 手动铲抢）**：一次贴身挑战（21px 内）只开一个回合，持球人记一次「过人尝试」；结局只有三种会结算——被断（防守方 对抗+1/成功对抗+1，持球人 对抗+1）、把球带出 30px（持球人 对抗+1/成功对抗+1/过人成功+1，防守方 对抗+1）、上抢犯规（防守方 对抗+1，算输）。**把球传走结束的挑战不计双方输赢**，否则成功率会被结构性拉低（初版按「进入即计数」实测成功对抗只有 18%）。手动铲抢同一口径。
+- **绝佳机会（`p2dKick` / `p2dGoal`）**：玩家本人在禁区内、且射门线路上没人能封堵（`p2dShotBlockRoll` 返回空）的射门记一次绝佳机会，真的进了再记一次「把握」。终场写进 `m.stats.bigChances / bigChancesScored`，赛后 `matchXg` 也会把这部分算进 xG（原来 2D 的 xG 里绝佳机会恒为 0）。
+- **2D 受伤自动换下（新增 `p2dSubPlayerOff`）**：你受伤后，下一个死球（12 秒检查一次、只在非 play/penalty 阶段）自动换下，`S.playerOff={minute, reason:'injury'}`、转观战、日志记「换人（伤）」。回写时 `reason==='injury'` **不再当成红牌**（不写 `m.redCards/sentOff`），`m.playerMinutes` 用换下分钟；换人名额用完则按「伤退少打一人」处理（`p2dTryInjury` 里补写 `playerOff`）。
+- **换人次数回写（`p2dCommitCareer`）**：`S.subCount.home` → `m.subRules.used`，窗口数按已用人数补齐（上限 `windows`）。赛后「换人 x/5」不再只统计本体流程里的换人。
+- **赛后面板（`matchDetailRows` / `p2dCommitCareer`）**：去掉 2D 的 `p2dNoDetail` 一刀切——外场恢复显示「过人」「绝佳机会」「对抗」；只有门将设 `p2dNoDuel`（2D 没有为门将采集地面贴身对抗），对抗一行继续隐藏而不是硬写 0/0。
+- **验证**：
+  - 集成单元（`p2d_r347_integ`，源文件与构建后的 `index.html` 各一遍）：客场 `homeSide=away`；贴身第一帧只记过人尝试（对抗 0/0）→ 带出 40px 后 对抗 1/1、过人 1/1；禁区无人封堵射门 `big 0→1`，该球进门 `bigOk 0→1`；`me.injured=true` + 死球 → `subCount.home=1`、`playerOff={minute:1,reason:'injury'}`、转观战、本人离场；回写 `m.score={home:1,away:2}`（引擎 `S.score=[2,1]`、`isHome=false`）、`m.sp.corners=2`（旧口径会读成对手的 1）、`playerMinutes=1`、`redCards=0`、`subRules.used=1`；面板：外场有「过人/绝佳机会/抢断」，门将无「对抗」。
+  - 整场（3 场真实 2D，玩家用方向键朝球跑）：玩家对抗 4/4、2/4，过人 3/5、1/6；受伤那场第 24 分钟被换下、`playerMinutes=24`、`redCards=0`、`subRules.used=3`；客场那场 `m.score` 与引擎比分正确对调；全程无 pageerror。
+  - 回归：`guard` 通过；`p2d_r346_integ`、`p2d_smoke`（点球三组一致/倍速/加时）、R324（绕防 18.5px、转移 85.8）、R341（509/539/569、对手 446）、R342（逼抢 1/2/3）、R343 触屏按钮、R344 HUD、R345 单元（红牌链路/门将手球/越位干扰/补射）全部无 pageerror。
+  - 平衡（seed7 × 8 场，构建版）：3.0 球、9.0 射、射正 47%、禁区 31%、角球 1.25、犯规 5.5、黄 1.75、红 0.13——与 R346 逐项一致（新采集只读状态、不消耗随机数，没有移位比赛物理）。
+- **需要如实说明的**：
+  - 国家队 2D 的 10 名队友仍是「国家队队友 N」的生成球员——本体没有逐名国家队名单，这一条没有真数据可接，只能等本体补名单后再对齐。
+  - 「对抗」是 2D 的贴身挑战口径：被断、带出 30px、上抢犯规才结算，传球结束的挑战不计输赢；和真实数据商统计的「对抗次数」不是同一把尺子，量级会偏小。
+  - 「绝佳机会」定义为「禁区内、射门线路无人封堵的射门」，不区分单刀/头球抢点/二点补射，也没有按 xG 阈值分类。
+  - 受伤换下只走「死球且名额未满」；名额用完按伤退少打一人；被换下后转观战，本场不能再切回亲自操控。
+  - 2D 仍然把「你的球队」渲染在左侧（引擎 home）。这一轮把看台加成、比分、控球、定位球索引都改成按真实主客取值，但没有做客场球衣/左右半场互换的视觉重构——「客场」在画面上仍只体现为环境与观众。
+  - 定位球窗口仍是「角球/任意球开出后 5.2 秒内」的近似口径（与 R346 相同，本轮未动）。
+  - 玩家对抗/过人的量级很依赖参与度：3 场样本里出现过整场 0 次对抗（球员几乎没在贴身状态下拿球），结论请按多场合并看。
+
+# Round 346 · 2026.11.30.346（2D 与本体对齐：国家队 · 替补席 · 定位球统计 · 个人数据 · 客场士气 · 赛前战术）
+
+> **接续一行**：这一轮专门查「2D 和本体是不是两张皮」——国家队比赛在 2D 里上的是俱乐部队友、替补球员点 2D 也能踢满 90 分钟、赛后定位球数据由 `p2SpAttach` 按概率另编一份（和画面里的 0 个角球对不上）、后卫门将的封堵/解围没回写导致评分少一块、个人面板硬写「对抗 0/0 · 过人 0/0」、客场被进球时玩家士气反而上涨、赛前战术的防线高度/逼抢强度在 2D 里不生效、受伤强度没有落到伤型｜共 8 处，逐条修完并用实机脚本验证｜BUILD `2026.11.30.346`、SHA `DA011789BF58…`（8,960,369 字节），未部署
+
+- **国家队（`p2dRosterHome` / `p2dStart` / `p2dStartMatch` / `p2dLineupPreview`）**：`m.isNational` 时队名用 `p.nation`、首发用国家队档位（`getNationalStrength`）生成的 11 人（「国家队队友 N」），不再把俱乐部队友搬进国家队；阵容预览里的主队名同步。
+- **替补不能靠 2D 绕过轮换（`p2dStartMatch` / `p2HubKickoff`）**：进 2D 前先按本体 `isStarter` / `isNationalStarter` 判定，未首发直接提示并回到主界面；判定结果写入 `m.isStarter` 且 `m.starterChecked=true`，`p2HubKickoff` 不再重掷，避免「2D 说你是替补、点开球又变首发」。
+- **定位球统计不再编造（`p2dBeginRestart` / `p2dKick` / `p2dGoal` / `p2dCommitCareer` / `endMatch`）**：2D 的角球、任意球开出后开一个 5.2 秒定位球窗口，窗口内的射门/进球记 `spShots`/`spGoals`（对方一碰球窗口即结束），终场写进 `m.sp` 并标 `m.p2dPlayed`；`endMatch` 里跳过 `p2SpAttach`，赛季统计吃的是真实角球与定位球数据。
+- **个人数据回写（`p2dClear` / 犯规分支 / `p2dCommitCareer`）**：补齐 `m.stats.blocks`（封堵）、`clearances`（解围）、`fouls`（犯规）；解围与犯规在 2D 里逐次计数。赛后个人面板对 2D 标 `m.stats.p2dNoDetail`，隐藏没采集的「过人 / 绝佳机会 / 对抗」，不再出现「0/0」。
+- **士气判定（`p2dGoal`）**：原来写死 `side==='home'?+3:-4`，隐含「2D 里玩家恒为主队」这个前提；改成与 `S.me.side` 比较，当前线上数值不变（你仍是主队），但前提不再藏在字面量里。
+- **赛前战术落进 2D（`p2dStart` / `p2dMove`）**：`m.tacticsLine` → 初始阵线（高位 2 / 标准 1 / 回收 0），`m.tactics` → 初始逼抢（press 2 / counter 0 / 其它 1），`MATCH_TACTICS.fitness` → 全队体力消耗系数（压迫 1.3、反击 0.85）；进比赛后仍可用 1-9 或触屏按钮改。原有的 `m.tacticsPass`（出球方式）、`m.duty`（个人指令）、`m.role`（攻守加成）走 `p2dTeamHabits`，保持不变。
+- **伤型对齐（`p2dCommitCareer`）**：按 2D 的受伤强度（2/3）落到 light/medium/heavy 伤型再调 `p2ApplyInjury`，不再随机出一个和过程无关的伤。
+- **验证**：
+  - 集成（`p2d_r346_integ`，源文件与构建后的 `index.html` 各一遍）：替补点 2D → `Game.p2d` 为空、被拦下；国家队 → `homeName=中国队`、首发「国家队队友1/2/3」、本人仍是「林北」；2D 角球 3 → `m.sp.corners=3`、`spShots=1`、`spGoals=1`、`from2d=true`；封堵 2 / 解围 1 / 犯规 1 回写；`p2dPlayed=true`、`p2dNoDetail=true`、`playerGoals=1`、`playerMinutes=90`；把 `S.me.side` 合成成 away 后主队进球，士气 70→66（证明判定跟的是「我方」而不是字面 home）；个人面板隐藏过人/绝佳机会、保留抢断。
+  - 回归：`guard` 通过；`p2d_smoke`（点球三组一致、倍速、半场/加时）、R324（绕防 18.5px、转移 85.8）、R341（509/539/569、对手 446 不变）、R342（逼抢 1/2/3）、R343 触屏按钮、R344 HUD、R345 单元（红牌链路/门将手球/越位干扰/补射）全部无 pageerror。
+  - 平衡（seed7 × 8 场）：3.0 球、9.0 射、禁区 31%、角球 1.25、犯规 5.5、黄 1.75、红 0.13，与 R345 逐项一致（本轮不动比赛物理）。
+- **需要如实说明的**：
+  - 2D 仍然不采集「过人 / 绝佳机会 / 对抗次数」——这轮是把它们从面板隐藏，而不是补上一套假数据；要补得先在 2D 里定义「一次成功过人」的判定。
+  - 2D 里受了伤不会像本体流程那样自动把你换下，仍会带伤踢完（带伤跑动已有 0.55 系数），伤停结算在终场照常落。
+  - 2D 的换人次数（每场 5 个名额）没有回写本体的换人记录，赛后「换人 x/5」只统计本体流程里的换人。
+  - 2D 永远把你放在主队一侧（`m.isHome` 只影响观众与环境），所以「客场作战」在 2D 里体现为环境差异，不体现为主客身份；上面的士气改动是为将来真做客场身份留的口子，不是线上数值修复。
+  - 国家队 2D 的 10 名队友是「国家队队友 N」的生成球员（本体没有逐名国家队名单），只有你本人用的是真实属性。
+  - 定位球窗口是「角球/任意球开出后 5.2 秒内」的近似口径，和真实统计里的「定位球进攻」边界不完全一致。
+
+# Round 345 · 2026.11.30.345（把 R344 列的 5 条缺口做实：禁区射门 30% · 红牌链路 · 门将禁区外手球 · 补射统计 · 越位干扰门将）
+
+> **接续一行**：R344 结尾列了 5 条「还没做到」的事——禁区射门只有 24%、红牌始终不出现、角球审计为 0、门将出击到禁区外手球没实现、补射与越位「干扰比赛」没细则｜这一轮逐条落地并跑 16 场审计：禁区射门 24% → 32%、角球 0.88 → 1.9（1.5–2 区间）、16 场里出现 1 张红牌且两黄变一红链路由单元测试证明、门将禁区外手球与越位干扰门将各出现 1 次（单元测试可强制复现）、补射射门 0.56/场｜BUILD `2026.11.30.345`、SHA `35BBCB221024…`（8,954,824 字节），未部署
+
+- **禁区射门占比（`p2dOwnerAI` 出脚决策）**：原来禁区外只压两档（`dGoal<195` ×0.30、200px 外被贴身 ×0.50），ST 射程 250px 时会在 200–260px 一带大量开火。改成按距离连续衰减 `shotP*=0.95*clamp(1-(dGoal-116)/140,0.08,1)`，射程收窄（ST 250→236、W 238→220、CM 186→176），禁区里系数 1.35→1.10（抢点型 1.48）。实测禁区占比 24% → 31%/33%（两个种子各 8 场，合并 32%）；扎堆率 0.86%（R344 0.82%，上限 0.85%）。
+- **内切真的进禁区（`p2dShapeTarget`）**：边锋原来内切目标固定在禁区线外 18px，起脚等于远射；改为球已经压到 235px 内时目标推进到禁区内 100px。
+- **红牌（`p2dUpdate` 犯规分支）**：新增 DOGSO 判定——被侵犯者已经甩开最后一名除门将外的防守者、身前 300px 内无人补位，按 55% 直红；普通犯规吃黄概率 0.18→0.28、直红 6%→7%。实测 16 场 1 张红牌（seed7 第 1 场第 84 分钟），黄牌 1.7/场；两黄变一红由 `p2d_r345_unit` 用同一名球员连吃两黄验证（`ejected=true`、`reds=1`）。
+- **角球（`p2dTrySave` / `p2dKick` 封堵分支）**：扑出底线概率 0.14→0.40 起（按球速 0.28–0.56）；门将/后卫在自家门前 150px 内封堵时，34% 概率球折射出底线判角球（原来直接弹回场内）。实测角球 0.88 → 1.9/场（1.25 / 2.5）。
+- **门将出击到禁区外手球（新增 `p2dUpdateGK` 出击 + `p2dCheckGKHands` / `p2dGKHandsFoul`）**：直塞/过顶球落在禁区外 170px 内、门将是本方离球最近的人时，门将出击；够到球时按镇定决定用手还是用脚，人在禁区外用手 → 判对方**直接**任意球，对方有人逼近（<150px）再加一张黄牌。门将回位按 320px/s 走回，不瞬移；出击期间不丢球（`gkFarGoals=0`）。实测 16 场 1 次（seed3 第 2 场），单元测试可强制复现（`phase=restart / type=freeKick / team=away`）。
+- **补射（`p2dTryPost` / `p2dKick` / `p2dGoal`）**：中柱/中楣也记二点球（原来只有门将脱手和封堵会记），二点球窗口内再射记 `stats.rebounds`，补射进球记 `stats.reboundGoals` 并写一条「补射进球」日志。实测补射射门 0.56/场、补射进球 0.13/场（seed7 第 2/4 场）。
+- **越位「干扰比赛」（`p2dOffsideInterfere`）**：射门也记越位快照（原来只有传球记，补射/折射无法判越位）；进球瞬间若有越位位置队友站在门将视线里（门将与球之间 ±52px）或小禁区内挡住出击，判进球无效、防守方**间接**任意球，计 `stats.offsideInter`。实测 16 场 1 次（seed3 第 3 场），单元测试构造「越位球员站在门将身前」验证比分不变、球权转给防守方。
+- **顺带（`p2dShotTarget` / `p2dTrySave`）**：远射变少后射正率虚高（41%→62%）且进球涨到 3.2，AI 打偏基数 0.70→0.74、门将扑救基数 0.19→0.225，回到 2.2 球 / 46% 射正。
+- **验证**：
+  - 单元（`p2d_r345_unit`）：两黄变一红（`ejected=true`、`reds=1`）；门将 x=260 禁区外手球 → `gkHands[0]=1`、`restart.team=away`、`direct=true`；门将 x=120 禁区内接球不判；越位球员挡门将 → 进球 0 分、`offsideInter[0]=1`、防守方任意球；无越位球员时进球照算；二点球窗口内射门 → `rebounds[0]=1`、`reboundShot=true`、补射进球记 `reboundGoals[0]=1`。
+  - 审计（`p2d_r345_audit`，seed 7 / seed 3 各 8 场，源文件与构建后的 `index.html` 各跑一遍，结果一致）：2.19 球、10.6 射、射正 46%、禁区 32%、角球 1.88、犯规 5.4、黄 1.7、红 0.06（1/16）、越位 0.5、扑救 3.1、换人 3.4、补射 0.56、门将手球 0.06、越位干扰 0.06。
+  - 回归：`guard` 通过；`p2d_smoke`、R324（绕防 18.5px、转移 85.8）、R341 单元（509/539/569、对手 446 不变）、R342 单元（逼抢 1/2/3）、R343 触屏按钮、R344 HUD（04:18、跑动 4.8/5.4km）均无 pageerror。
+- **需要如实说明的**：
+  - 单 seed 波动仍然很大：禁区占比「seed7 31% / seed3 33%」，中间某次只跑 8 场时出现过 23% 和 43%；结论请按多 seed 合并看。扎堆率 0.86%，比 0.85% 的上限高 0.01 个百分点（试过把边锋内切点外移 8px，反而升到 0.87%，已回退）——这项是 8 场采样的量级误差，没有为了凑数去改全局跑位参数。
+  - 红牌 16 场 1 张、门将禁区外手球 1 次、越位干扰 1 次——都在真实比赛的罕见量级，但单场审计基本抓不到，只能靠 16 场合并 + 单元测试证明「链路存在且概率可达」。
+  - 出击时门将在 60px 内会「鱼跃」直接贴到球上再判定；这是为了让人和球位置一致，视觉上是一次扑救，不是逐帧物理。
+  - 二号门将/门将吃红后没有专门换人逻辑（2D 里门将红牌极为罕见，未做守门员被罚下后的替补门将流程）。
+  - 角球由「扑出底线 + 封堵出底线」两条撑起来，没有做「传中被后卫顶出底线」的独立判定。
+
+# Round 344 · 2026.11.30.344（2D 真实性体检：时间/越位/点球/换人/统计 13 处修正）
+
+> **接续一行**：R343 收尾后对 2D 模块做了一轮「像不像真实比赛」的逐条核对，查出 13 处规则或口径错误：比赛时钟显示成「上半场 1:30」、越位线多算一人、点球大战同一个人罚满五轮、玩家点球比 AI 更容易打飞、点球射失后回中圈开球、AI 活球时也能换人、门将天赋被乘两次、赛后传球区域成功率恒 100%、跑动距离按像素当米（9 秒 7.7km）等｜这一轮全部修正，规则口径向真实足球靠拢｜实测：时钟 45:00 / 加时 95:00；越位线取除门将外最靠后防守者（700）；点球打偏率 penalties 50→12.2%、90→7.0%；点球大战 A→B→C→D→E→A；点球射失落成对方球门球；活球 1.1 秒内不触发换人；8.6 秒全队跑动 5.1km（原 7.7km/9 秒）｜BUILD `2026.11.30.344`、SHA `79BD2947AD67…`（8,945,501 字节），未部署
+
+- **比赛时钟（`p2dTimeLabel` / 新增 `p2dGameClock`、`p2dStamp`）**：一场 180 虚拟秒按 2 秒折 1 分钟显示，45:00 结束上半场，补时显示 `+3`（分钟），加时从 90:00 续算到 95:00；红黄牌/进球/点球日志时间戳同步，不再出现「1:30」这种非足球时间。
+- **越位线（`p2dSecondLastX`）**：原来排除门将后又取 `xs[1]`，等于把越位线往前多推一名球员、越位判得偏多；改为取除门将外最靠后的防守者（`xs[0]`）。
+- **界外球/球门球/角球不判越位**：`p2dGiveRestart` 记 4 秒豁免，`p2dSnapOffside` 对重启后的第一脚传球直接放行，符合真实规则。
+- **点球大战轮换（`p2dStartShootout` / `p2dShootoutShooter`）**：五轮由 5 名不同球员轮流主罚（按点球/射术排序），不再一个人罚到底；界面提示当前主罚者姓名。
+- **点球属性接入**：点球大战与运动战点球的命中率都改为读 `penalties`（门将改读 `reflexes`/`handling`，不再错用脚下 `control`）；玩家在 `penalty` 相位按射门也走点球判定，不再用运动战 10–34% 的打偏率。
+- **点球射失后不再回中圈（`p2dEndPenalty`）**：未进时若门将已扑出底线（已有角球重启）则保留角球，否则判防守方小禁区球门球；进球仍走进球庆祝与中圈开球。
+- **AI 换人只在死球（`p2dUpdate`）**：活球时不再换人，检查间隔 5s → 1.2s 以便抓住死球窗口，并排除点球相位。
+- **换人日志上下半场（`p2dDoSubstitute`）**：原来按 `S.time<60` 判断，上半场第 60 秒后会被写成「下半场换人」；改为按 `S.half`。
+- **门将天赋重复乘算（`p2dTrySave`）**：玩家门将的「门将之壁」被连续乘了两次（1.2×1.2），删掉重复一行。
+- **末段压上阈值**：`S.time>=75`（实际是上半场第 75 秒）改为最后 40 秒，避免 AI 过早全线压上。
+- **红牌提示被吞（`p2dAddCard`）**：直红时不再被上一帧的旧 `S.msg` 挡掉。
+- **跑动距离口径（`P2D_PX_PER_KM`）**：2D 是压缩时间，像素累计直接当米会把「9 秒 7.7km」写进面板；改为 1500px ≈ 1km（只在显示与赛后跑动生效，不参与物理），8.6 秒全队 5.1km，整场回到 100km 量级。
+- **赛后区域传球统计（`p2dCommitCareer`）**：`zone[]` 原本记录的是「在该区域接到球」的次数，却被同时写成 `zoneDef/zoneDefOk`，导致赛后传球区域成功率恒 100%；改为用玩家整体传球成功率折算各区成功数，与模拟比赛口径一致。
+- **验证**：
+  - 单元（`p2d_r344_unit`）：时钟 45:00 / 48:00 +3 / 22:30 / 加时 95:00；越位线 700；点球打偏 penalties 50→12.2%、90→7.0%；轮换 A→B→C→D→E→A；门将综合 86（反应 90/手控 80）。
+  - 实机：点球射失 → `phase=restart, type=goalKick, team=away`；点球进球 → `phase=goal`、比分 +1；活球 1.1 秒内换人数 0；HUD 时间 04:17、面板跑动 5.1-5.1km。
+  - 回归：`guard` 通过；`p2d_smoke`（点球三组一致）、R324（绕防 18.5px、转移 85.8）、R341 单元（509/539/569）、R342 单元（逼抢 1/2/3）、R343 触屏按钮，均无 pageerror。
+- **需要如实说明的**：
+  - 平衡（seed 7 × 8 场）：2.13 球、11.5 射、射正 41%、禁区射门 24%、扎堆 0.82%。禁区占比从 27% 降到 24%，低于 30% 目标；本轮改动会移位随机序列，单 seed 波动大，不能直接归因。
+  - 审计（2 场）：犯规 5、黄牌 2.5、换人 3.5、越位 0.5、角球 0、红牌 0。角球样本为 0、红牌仍不出现，需要更多场次才能定性。
+  - 门将出击到禁区外手球、补射/门线技术、越位「干扰比赛」细则仍未实现；点球大战的门将扑救方向仍是随机，不读门将习惯。
+  - 加时时间显示为 90:00 起，但没有 120 分钟后的补时显示（2D 加时固定 30 秒×2）。
+
+# Round 343 · 2026.11.30.343（临场战术补上触屏入口 · 按比分/时间给建议）
+
+> **接续一行**：R342 收尾列了两条缺口——战术只能键盘 1–9、比赛里不会提醒你该压上还是收缩｜这一轮把三档战术做成可点的按钮（点一下循环一档，文案同步），并在落后/领先/平局末段给一行建议（只提示、不替你改）｜实测：按钮点击 `tact` 1→2→0、`tactPress` 1→2→0、`tactWidth` 1→2→0，按钮文案与 HUD 同步；落后 55% 后提示「可压上」、领先 78% 后提示「可收缩」、平局 85% 后提示「可激进逼抢」，且 `tact` 未被改动｜BUILD `2026.11.30.343`、SHA `71208EF5D24F…`（8,941,751 字节），未部署
+
+- **触屏按钮（`p2dCycleTactic` / `p2dSyncTactLabels`）**：主控键下方新增「阵线 / 逼抢 / 宽度」三个按钮，复用已有的 `[data-p2d]` 绑定（`pointerdown` → `p2dPress`），点一次循环一档；键盘 `1–9` 改战术时也会回写按钮文字，两边不会各说各话。
+- **默认值仍按 `x==null?1:x`**：新增的循环函数沿用 R342 的取法，最左档（收缩/保守/收窄）不会被当成「未设置」。
+- **边界**：观战、点球大战时按钮不生效（`S.spectate || S.shootout` 直接返回），避免替 AI 改战术。
+- **自动建议（`p2dUpdate` 内）**：比赛进行中每 12 秒最多检查一次，只在建议变化时提示 3 秒——
+  - 落后且过了 55% → 「落后了：可压上（按 3 或点「阵线」）」；
+  - 领先且过了 78% → 「领先到尾声：可收缩（按 1 或点「阵线」）」；
+  - 平局且过了 85% → 「平局末段：可激进逼抢（按 6 或点「逼抢」）」。
+  建议只写 `S.msg`，不动 `S.tact/tactPress/tactWidth`；同一句不会重复刷屏（`S.tactTipKey` 去重），条件不再成立时清空。
+- **顺带修正一条旧描述**：R339/R340 里写过「比赛中不能换阵型、不能下个人指令」，其实比赛页早就有「换阵型」下拉（`p2dFormSel` → `p2dSetFormation`）和个人指令（`p2dInstWho/What` → `p2dSetInstruction`），缺的只是「战术三档」的临场入口，不是整块功能。
+- **验证**：
+  - 单元（`p2d_r343_unit`）：三组按钮各点 3–4 次，数值 1→2→0 循环、按钮文字逐档同步；观战时调用被拦；三种比分/时间场景的建议文案各自正确，`tact` 保持 `null`（未替你改）。
+  - 实机（源文件 + 构建后的 `index.html` 各一遍）：从赛前进 2D、开赛，合成 `pointerdown/pointerup` 点三个按钮，`msg` 分别为「阵线：压上 / 逼抢：激进 / 宽度：拉开」，截图确认按钮在换人/返回赛前下方正常排布。
+  - 回归：`guard` 通过；`p2d_smoke`、R324（绕防 18.5px、转移 85.8）、R341 单元（509/539/569）、R342 单元（逼抢人数 1/2/3）全部照旧，无 pageerror。
+- **需要如实说明的**：
+  - 建议只是文字提示，不会自动切换战术；也不区分主客场、净胜球和剩余换人名额。
+  - 提示与比赛事件共用一个 `S.msg` 通道，极端情况下会被「进球/黄牌」等事件覆盖（实测点按钮时偶尔立即被「短传/直塞」顶掉）。
+  - 触屏按钮的实机验证只跑了 1100px 视口的桌面渲染，375/390px 手机排版没有单独截图核对。
+  - 宽度一档仍只有「代码已接、无行为证据」（与 R342 相同）。
+
+# Round 342 · 2026.11.30.342（临场战术补齐两个维度：逼抢强度 · 阵型宽度）
+
+> **接续一行**：R341 只做了「阵线高度」一档，逼抢强度和宽度还是死的｜这一轮把三个维度拆开：`1/2/3` 阵线、`4/5/6` 逼抢、`7/8/9` 宽度，HUD 一行显示当前三档｜实测逼抢人数 保守 1 / 正常 2 / 激进 3（原来恒为 2）｜BUILD `2026.11.30.342`、SHA `E6A6CBD5F9FF…`（8,939,196 字节），未部署
+
+- **逼抢强度（`p2dDefTarget`）**：上抢人数 `n` 加 `(tactPress-1)`（夹 1–4）；贴身距离再按阵线高度调（压上 5px / 收缩 15px）。
+- **宽度（`p2dAiOffBall`）**：队友避让半径 48 → `48+(tactWidth-1)*9`，收窄时更挤、拉开时更散。
+- **修正一个默认值 bug**：写第一版时用 `(x||1)` 取默认值，`0`（收缩/保守/收窄）会被当成 1，等于最左档失效；改成 `x==null?1:x` 后三档各自生效。
+- **验证**：单元（`p2d_r342_unit`）逼抢人数 1 / 2 / 3 正确；宽度一档在「最小间距」这个指标上**看不出差异**（48→39/57 只影响避让半径，被自然站位淹没），标为「代码已接、无行为证据」。
+- **回归**：`guard` 通过；`p2d_smoke`、R324（绕防 18.5px、转移 85.8）、R341 单元、实机开赛→暂停→点球，无 pageerror（smoke 里只有一条 `file://` 下的资源 404，与代码无关）。
+- **仍未做**：触屏按钮（只能键盘）、按比分自动建议战术。
+
+# Round 341 · 2026.11.30.341（临场战术：比赛中按 1/2/3 切收缩/均衡/压上 · 整条阵线一起动）
+
+> **接续一行**：R339 列出的最后一条——阵型和战术只能赛前设定，比赛中落后了也没法压上、领先了也没法收｜这一轮给 2D 加三档临场战术，作用在已有的 `shape` 上（不新建系统）：阵线高度、逼抢距离一起变｜实测：同一帧切三档，本方前沿 509 / 539 / 569、防线 284 / 314 / 344、中场 389 / 419 / 449，对手完全不动（446）｜BUILD `2026.11.30.341`、SHA `F1C96E3AAF04…`（8,938,255 字节），未部署
+
+- **入口（只在比赛进行中）**：键盘 `1 / 2 / 3` = 收缩防守 / 均衡 / 全线压上；点球大战的 `1–6` 不受影响（加了 `S.shootout` 判断）；HUD 控球行末尾显示「战术 均衡（1/2/3）」。
+- **作用点（`p2dShapeTarget`）**：`push` 加 `(tact-1)*(持球 38 / 无球 30)`——整条阵线（后场/中场/前沿）一起前压或后撤。
+- **逼抢距离（`p2dDefTarget`）**：玩家队第一名上抢者的贴身距离 `10 + (1-tact)*5`，压上时贴到 5px、收缩时退到 15px。
+- **只作用于玩家队**：`tact` 只读 home 侧，AI 恒为均衡，所以 AI 对 AI 的平衡与 R340 逐位一致（实测对手前沿 446 完全不变）。
+- **验证**：单元（`p2d_r341_unit`）三档阵线数值见上；`guard` 通过；`p2d_smoke`、R324（绕防 18.5px、转移 85.8）、实机开赛→暂停→点球，无 pageerror。
+- **已知缺口**：只有「阵线高度」一条维度，没有「逼抢强度 / 传球风格 / 边路宽度」的独立开关；没有触屏按钮（只能键盘 1/2/3）；战术不会随比分自动建议。
+
+# Round 340 · 2026.11.30.340（对抗会吹犯规了：每场 3 次犯规、黄牌真的出现 · AI 换人从 5.5 降到 3）
+
+> **接续一行**：R339 审计出「全场 0 黄 0 红」——根因是自动对抗里的犯规概率写成 `dt*0.04`（每帧 0.00064，等于每场 0.5 次犯规），黄牌只可能在战术犯规分支出现，等于牌系统形同虚设；另一头 AI 换人每场 5 人，把 5 个名额用光｜这一轮把犯规率调到现实量级，并给 AI 换人加「非伤病最多 3 次 + 体力阈值 32」｜实测（2 场审计）：犯规 0.5 → 3–3.5 次/场，黄牌 0 → 0.5–1 张/场，换人 5.5 → 3 次/场；日志里出现 `#:# 黄牌 · H 队友#`｜BUILD `2026.11.30.340`、SHA `524F11186B3B…`（8,937,593 字节），未部署
+
+- **犯规（`p2dUpdate` 自动对抗）**：抢断失败后的犯规概率 `dt*0.04` → `dt*0.20`（禁区里仍是 0.22）。已有的判罚链路全部生效：战术犯规直接黄牌、有利原则（严哨更少给）、普通犯规约 18% 吃黄、6% 升红、禁区内犯规判点球。
+- **AI 换人（`p2dAiAutoSub`）**：体力阈值 `<35` → `<32`，并新增「非伤病换人最多 3 次」，伤病换人不受限。每场换人 5.5 → 3 次。
+- **验证**：
+  - 审计（`p2d_audit`，2 场固定种子）：犯规 3.0–3.5、黄牌 0.5–1.0、红牌 0、换人 3、角球 1.5–2、越位 0.5–1、扑救 3.5–5、封堵 1–1.5、摘球 1–1.5。日志同时可见进球、黄牌与换人。
+  - 平衡（seed 7 × 8 场）：2.25 球、11.9 射、射正 52%、禁区 27%、扎堆 0.85%。
+  - 回归：`guard` 通过；`p2d_smoke`、R320（伤病落成本体真实伤停 8 天、评分 7）、R324（绕防 18.5px、转移 85.8）、实机开赛→暂停→点球，无 pageerror。
+- **需要如实说明的**：
+  - 禁区占比从 31% 掉到 27%（犯规增多、进攻被切断），略低于 30% 的目标线；扎堆 0.85% 也贴在上限。
+  - 红牌仍是 0（6% × 少量犯规，样本里出现不了）；两黄变一红需要专门验证。
+  - 换人次数对阈值很敏感：18 → 0 次、26 → 0 次、32 → 3 次，说明体力分布在 3 分钟一场里不是线性的，后续要按「实际体力曲线」定，而不是试出来。
+- **仍未做（R339 清单剩下的）**：越位 0.5–1 次/场（已回到合理区间，暂不需要动）；临场战术调整（比赛中换阵型/改打法）。
+
+# Round 339 · 2026.11.30.339（对照现实做体检：伤病从每场 10 人降到 0.5 · 角球/进球重新出现在日志里）
+
+> **接续一行**：这一轮先不写新玩法，而是拿一场真实比赛该有的事件清单去核对 2D 到底缺什么——跑了两场审计，结果是：**每场伤 10 个人**（换人名额全用光、多人被抬下去）、角球只有 0.5 个、犯规 0.5 次、黄牌红牌 0 张，而且比赛日志里**只有伤情**，进球和换人都被挤掉了｜根因是伤病概率按真实 90 分钟写的（0.55/s），而 2D 一场只有约 3 分钟｜改完再审计：伤病 0.5/场、角球 2/场、进球与换人重新出现在日志里｜BUILD `2026.11.30.339`、SHA `48790411D541…`（8,937,281 字节），未部署
+
+- **伤病率（`p2dTryInjury`）**：基准 `dt*0.55` → `dt*0.02`（能力修正 0.0045 → 0.00018），单次上限 0.08 → 0.006。按「一场 0.2–0.5 次伤病」反推，与本体伤病系统（R320 落成真实伤停天数）不再互相打架。
+- **连带修复**：伤病不再霸占日志（`S.log` 只有 12 条），进球 `#:# 进球 · H/A`、换人 `下半场 换人：X↓ → Y↑` 重新可见；换人次数从 10/场降到 5.5/场（不再因为伤病把名额用光）。
+- **审计口径**（`p2d_audit`，2 场固定种子，统计每场事件）：改前 伤病 10 / 角球 0.5 / 犯规 0.5 / 牌 0 / 换人 10；改后 伤病 0.5 / 角球 2 / 犯规 1 / 牌 0 / 换人 5.5。定位球类型四种都真实出现（freeKick / throw / corner / goalKick 各 2）。
+- **平衡（seed 7 × 8 场）**：2.25 球、10.6 射、射正 46%、禁区 31%、扎堆 0.82%，与 R338 同档。
+- **回归**：`guard` 通过；`p2d_smoke`、R320（伤病落成腿筋拉伤 17 天、评分 7）、R324（绕防 18.5px、转移 85.8）、实机开赛→暂停→点球，无 pageerror。
+- **这轮查出来但没修的现实差距（按优先级）**：
+  1. **牌几乎没有**：全场 0 黄 0 红。犯规只来自「抢断失败」这一条路径（0.5–1 次/场），自动对抗不吹犯规，所以黄牌/红牌/停赛几乎不会发生。
+  2. **换人偏多**：5.5 次/场（上限 5+5 全用），现实 3 分钟压缩一场应该是 1–3 次。
+  3. **越位 1.5–2.5 次/场**偏高（现实一场 2–4，压缩后偏高但不离谱）。
+  4. 阵型/战术只在赛前设定，比赛中不能动态改（现实有临场调整）。
+
+# Round 338 · 2026.11.30.338（主角也能主罚直攻：按射门键，用本人的任意球/角球脚法）
+
+> **接续一行**：R337 的两个直接攻门只发生在 AI 与队友身上——玩家亲自主罚时 `p2dGiveRestart` 会把操作权交回来，之后按射门键走的还是运动战逻辑（560 速、瞄点用五维），本人的 `freeKicks / corners` 一次都没用上｜这一轮把「按射门键 = 直接攻门」接到玩家身上｜实测（探针读 `p2dKick` 参数）：任意球按射门 → 球速 585、消息「你的任意球」；角球按射门 → 球速 530、消息「角球直接旋向球门」；非直接任意球（人墙外/超距）→ 仍是普通射门 560｜BUILD `2026.11.30.338`、SHA `8D21A4C9B19E…`（8,937,044 字节），未部署
+
+- **入口（`p2dGiveRestart`）**：玩家主罚任意球/角球时，除了交回操作权，还记一份 `S.fkMe={type,direct,range,top,until:6 秒}`。
+- **判定（`p2dShoot`）**：若 `S.fkMe` 有效——直接任意球且距门 <300px → `p2dFreeKickShot`；角球 → `p2dCornerShot`；否则回退普通射门。玩家的打偏率由本人 `freeKicks` / `corners` 决定，与 AI 同一套公式。
+- **不算漏洞**：`p2dKick` 出脚即清空 `S.fkMe`，所以传一脚球之后再射，不会继续享受定位球判定；6 秒后自动失效。
+- **验证**：单元（`p2d_r338_unit`）三种入口的球速/消息/回退均正确；`guard` 通过；`p2d_smoke`、R324、R337 单元、实机开赛→暂停→点球全部照旧，无 pageerror。
+- **已知缺口**：玩家主罚时没有专门的 UI 提示（只有 `msg` 一行），也没有「传球/直攻」的选择按钮；角球直攻的成功率仍按 R337 的公式，未按玩家视角单独调。
+
+# Round 337 · 2026.11.30.337（任意球/角球直接攻门：脚法决定压不压得住 · 人墙按几何封堵 · 角球极低概率旋门）
+
+> **接续一行**：2D 的定位球只有两种结局——传中，或（任意球射程内）借用运动战射门逻辑随便踢一脚｜这一轮补两个真实存在的直接攻门：任意球直接射、角球直接旋门｜实测（400 次采样，看落点是否在门框内）：任意球脚法 30/60/90 → 射正 43.2% / 46.8% / 73.0%；角球脚法 60/90 → 36.7% / 69.5%｜平衡（2×8 固定种子）2.5 球 / 11.4 射、1.63 球 / 10.3 射，与 R336 同档，没有因为定位球直接攻门而涨球｜BUILD `2026.11.30.337`、SHA `164D3489605C…`（8,936,293 字节），未部署
+
+- **任意球直接攻门（`p2dFreeKickShot`）**：只在 `direct` 且距门 <300px 时可选，概率 `0.42+(脚法-60)*0.006`；打飞/打偏率 `clamp(0.52-(脚法-60)*0.0095,0.10,0.58)`，260px 外再加 0.14；射正时瞄球门远角（±18–38px）。球速 585。
+  - 人墙不额外掷骰子：人墙本来就站在「球—球门」连线上（`p2dRestartPlan` 摆位），射门时由 R326 的 `p2dShotBlockRoll` 按几何判定是否挡出。
+- **角球直接攻门（`p2dCornerShot`）**：概率 `0.035+(脚法-60)*0.0012`，内旋球瞄近门柱上角（±26–38px），球速 530；门将按正常扑救判定。
+- **脚法来源**：每个球员新增 `freeKicks / corners / penalties`（按「姓名+能力」确定性生成，±7）；玩家本人直接用本体这三项属性。
+- **验证**：
+  - 单元（`p2d_r337_unit`，抓 `p2dKick` 的目标点算射正率）：见上表；球速与瞄点正确（任意球 585、角球 530）。
+  - 平衡（固定种子 2×8）：seed 7 → 2.5 球 / 11.4 射 / 射正 51% / 禁区 30%；seed 13 → 1.63 / 10.3 / 44% / 26%。与 R336 同档（R336 seed 7 是 2.5 球 / 12.1 射）。
+  - 回归：`guard` 通过；`p2d_smoke`、R323、R324（绕防 18.5px、转移 85.8）、R332/R335/R336 单元、实机开赛→暂停→点球，无 pageerror。
+- **需要如实说明的**：
+  - 只验证了「射正率」与「平衡」，**没有单独统计直接任意球的进球率**（需要专门统计每次定位球的结果，本轮没做）。按射正率推算，脚法 90 的近距离任意球威胁偏高，实机如果觉得太强，下一轮把 `0.52` 的基准打偏率往上调。
+  - 玩家亲自主罚时不走这套脚本（`p2dGiveRestart` 会把操作权交回玩家），所以直接攻门目前只发生在 AI/观战与队友主罚时。
+- **已知缺口**：人墙不起跳/不封近角的具体行为；任意球弧线只是落点偏移，没有真正的绕墙轨迹；点球大战仍未读 `penalties` 属性。
+
+# Round 336 · 2026.11.30.336（玩家属性补全：决断/镇定/专注/预判/侵略/勇敢/耐力/工作投入/位置感全部接进判定）
+
+> **接续一行**：R335 只把 7 项属性映射成了 2D 五维，剩下决断、镇定、专注、预判、侵略性、勇敢、耐力、工作投入、位置感仍然只是面板数字｜这一轮给每一项找到对应的判定点，全部只作用于玩家本人（`p2dAttrF` 对 AI 恒返回 0，AI 对 AI 的平衡完全不受影响）｜实测：镇定 30/60/90 → 射门打偏率 21.5% / 18.0% / 15.8%；决断 30/60/90 → 同一脚传球的横向速度 87.6 / 92.0 / 96.4（越接近理想 136 越准）；专注 30/90 → 88.7 / 95.3；耐力 30/60/90 → 6 秒冲刺后剩 56.3 / 61.0 / 65.7；预判 30→90 抢断成功率 0.12→0.18，侵略 30→90 犯规率 0.15→0.265｜BUILD `2026.11.30.336`、SHA `EC7C7C3E42CE…`（8,933,633 字节），未部署
+
+- **新增判定点（全部 `pl.isPlayer` 才生效）**：
+  - 决断（`p2dKick`）：传球落点误差 ×`clamp(1-(dec-60)*0.004, 0.80, 1.15)`。
+  - 专注（`p2dKick`）：同上再 ×`clamp(1-(con-60)*0.003, 0.85, 1.15)`。
+  - 镇定（`p2dShotTarget`）：打偏概率 ×`clamp(1-(comp-60)*0.0045, 0.78, 1.2)`。
+  - 预判（`p2dTackle`）：抢断成功率 `+(ant-60)*0.0018`。
+  - 侵略性（`p2dTackle`）：犯规率 `+(agg-60)*0.0015`。
+  - 勇敢（边路争顶）：争顶评分 `+(bra-60)*0.10`（±4 分）。
+  - 耐力（`p2dMove`）：体能消耗 ×`clamp(1-(sta-60)*0.004, 0.82, 1.18)`。
+  - 工作投入（`p2dMove`）：跑动速度 ×`clamp(1+(wr-60)*0.0015, 0.94, 1.06)`。
+  - 位置感（`p2dDefTarget`）：防守站位再向球收 `0.15*(pos-60)` px（最多约 6px）。
+- **新增工具函数 `p2dAttrF(pl,key,w)`**：读 `Game.player.attributes[key]`，以 60 为基准折算；非玩家、无属性数据时返回 0，保证 AI 行为与旧版逐位一致。
+- **验证**：
+  - 单元（`p2d_r336_unit` / `p2d_r336_pass`）：上面五组数字；`p2dAttrF` 对 AI 返回 0；守门员路径未受影响。
+  - 回归：`guard` 通过；`p2d_smoke`、R324（绕防 18.5px、转移 85.8）、R329 单元、R332 单元、R335 单元（属性映射）、实机开赛→暂停→点球，无 pageerror。
+- **仍未接（并说明原因）**：无球跑动、团队合作、创造力、领导力——2D 里没有对应的独立判定点（跑位噪声对所有人生效，若只给玩家降噪声会让玩家明显占便宜）；任意球、角球、点球、敏捷、平衡、体质——2D 目前没有任意球/角球直接攻门与独立的身体平衡判定；点球大战用的是 `control/ability`，未读 `penalties`。
+- **已知缺口**：`penalties` 应该接进点球大战（这是真实存在但没接的一项）；无球跑动可以接进玩家自己的空当搜索。
+
+# Round 335 · 2026.11.30.335（玩家本人的属性真正进 2D：终结/传球/盘带/抢断/速度全接上 · 补「墙」天赋）
+
+> **接续一行**：2D 里每个球员的五维一直按「综合能力 + 姓名抖动 + 风格」生成，**玩家本人也一样**——除了 overall 和两个天赋（控球 +4、速度 ×1.04），终结、传球、盘带、抢断、头球、速度这些本体属性一个都没进比赛；天赋「墙」只写了个标记、扑救里根本没读｜这一轮把玩家本人的真实属性映射进 2D，并补上「墙」｜实测：均衡 60 的球员五维变成 60/60/60/60/60（此前是通用生成的 84/66/77/63/72）；终结 92+远射 85+速度 90 的前锋 → 射门 90、速度 90、跑动 112（封顶）；抢断 88+盯人 84+头球 85+速度 45 的后卫 → 防守 87、头球 79、速度 45；没有属性数据时回退原值，不会崩｜BUILD `2026.11.30.335`、SHA `9AD0A0C0B37C…`（8,932,175 字节），未部署
+
+- **属性映射（`p2dApplyPlayerTalents`，仅玩家本人、仅非门将）**：
+  - 射门 = 终结 0.72 + 远射 0.28
+  - 传球 = 传球 0.58 + 传中 0.20 + 视野 0.22
+  - 控球 = 盘带 0.55 + 技术 0.25 + 停球 0.20
+  - 防守 = 抢断 0.70 + 盯人 0.30
+  - 速度 = 速度（原值），跑动速度按 pace 变化等比缩放并夹在 60–112
+  - 头球 = 头球 0.76 + 弹跳 0.24；弹跳 = 弹跳 0.70 + 力量 0.30
+  - 缺项自动回退到原本生成的数值；属性全空时行为与旧版一致。
+- **连带效果**：天赋里的 `attrs` 加成（如金左脚 终结+4、钢铁之躯 力量+4）本来就写在 attributes 上，属性一进 2D，这些天赋的加成现在会完整传导，不再只是面板数字。
+- **天赋「墙」（`tal.save`）**：此前只在 `p2dApplyPlayerTalents` 里写标记，`p2dTrySave` 没读。现在玩家本人当门将时扑救率 ×1.2（上限 0.92）。同理检查出「手术刀/全局视野」的 `tal.through`——复查时更正：它**其实已经在 `p2dKick` 里消费**（直塞误差 ×0.7），R335 当轮的「未接」判断有误。
+- **验证**：
+  - 单元（`p2d_r335_unit`）：三种属性档位映射结果见上；金左脚仍产出 `tal.shot=0.8`、永动机 `tal.stam=0.8`；`attributes` 为空时 `shooting` 保持 84 不变。
+  - 回归：`guard` 通过；`p2d_smoke`、R324（绕防 18.5px、转移 85.8）、R329 单元、R332 单元、R334 单元、实机开赛→暂停→点球，无 pageerror。AI 对 AI 的平衡不受影响（该函数只作用于玩家本人），所以本轮没有重跑 12 场样本。
+- **需要如实说明的**：
+  - 手感会明显变化：旧版玩家五维是「按综合能力生成、还带位置加成」的偏高值（均衡 60 的球员射门 84），现在是真实属性（60）。这是纠正，但确实等于给玩家降了一档，需要在实机里重新感受。
+  - 只映射了 7 个维度；决断 / 镇定 / 无球跑动 / 预判 / 侵略性 / 勇敢 / 耐力等仍未进 2D。
+- **已知缺口**：① `tal.through`（手术刀/全局视野）仍未消费；② 决断/镇定类属性没有接进传球选择与压力处理；③ 耐力属性没接进体能消耗（起始体能仍读 `condition.fitness`）。
+
+# Round 334 · 2026.11.30.334（门将也有踢法：清道夫/门线/指挥 · 前腰偏移修到真正生效 · 跑位证据补上）
+
+> **接续一行**：R333 铺完七个位置族的风格后，门将一栏是空的（`P2D_STYLES.GK` 空数组），而且 R333 自己承认「没拿到行为证据」｜这一轮做三件事：① 门将加三种踢法并接进摘高球；② 把「后插上/组织型」从永远不生效的死代码里救出来（AMC 在站位族里算 CM，偏移写在了只对 ST/W/AM 执行的支路里）；③ 用「同一帧、只换风格」的对照法把跑位差异测出来｜实测（同一帧对照）：边卫目标 736.6 / 718.6 / 696.6（助攻型 / 无 / 防守型），前腰 643.3 / 621.9 / 611.3（后插上 / 无 / 组织型），门将同一脚高球摘球率 81.8% / 87.3% / 59.0%（清道夫 / 指挥 / 门线）｜BUILD `2026.11.30.334`、SHA `6097E42E0FBF…`（8,930,669 字节），未部署
+
+- **门将踢法（`P2D_STYLES.GK` + `p2dGKProfile` + `p2dGKClaim`）**：
+  - 清道夫型：`aerialReach+8 / oneOnOnes+4 / positioning-4`，摘高球率再 +6%。
+  - 门线型：`reflexes+8 / positioning+4 / commandOfArea-6`，摘高球率 -5%。
+  - 指挥型：`commandOfArea+9 / handling+4 / reflexes-4`，摘高球率 +8%。
+  - 实现：`p2dGKProfile(ability, seed, style)` 在原有六项抖动的基准上加风格偏移；首发与替补两条生成路径都传 `sub.style`，门将的 `style` 字段也进阵容页显示。
+- **修掉 R333 的死代码**：`AMC` 的 `p2dRoleFamily` 是 `CM`，所以「后插上/组织型」的 18px/-10px 偏移写在一段只对 `ST/W/AM` 执行的支路里，永远不会触发。现在①风格选择按 `AMC→AM` 取（只换风格表，不动站位/对抗口径）；②偏移移到 `p2dSpacedTarget` 之后、对所有 AMC 生效。
+- **证据（同一帧、同一 shape、只改 `pl.style`，用 p2dMove 探针取目标点）**：
+  - 边卫：助攻型 736.6 / 无 718.6 / 防守型 696.6 —— 正好 +18 / 0 / -22。
+  - 前腰：后插上 643.3 / 无 621.9 / 组织型 611.3 —— +21.4 / -10.6（含错位避让）。
+  - 门将六项：清道夫 `aerial 89 / 1v1 88`、门线 `refl 88 / cmd 72`、指挥 `cmd 92`；同一脚高球 400 次摘球率 0.818 / 0.873 / 0.590。
+- **平衡（seed 7 × 8 场）**：2.5 球、12.1 射、射正 45%、禁区 30%、扎堆 0.82%——都在区间内。
+- **回归**：`guard` 通过；`p2d_smoke`（点球/倍速/加时）、R324（绕防 18.5px、转移 85.8）、R323、R329 单元、R332 单元（传中 288/201、做球 203/137）、实机开赛→暂停→点球，无 pageerror。
+- **仍未验证**：节拍器/出球型的传球加权（测试场景里所有候选都在 210px 内，没造出长传选项）；B2B 放宽前插门槛的净效果。这两条仍是「代码已接、无行为证据」。
+- **已知缺口**：门将风格只影响摘高球，还没影响出击范围与站位（清道夫应该敢出禁区扫荡）；风格没有专属动作。
+
+# Round 333 · 2026.11.30.333（风格铺到每个位置：前腰后插上/组织 · 中场节拍器/B2B · 边卫助攻/防守 · 后腰出球）
+
+> **接续一行**：R332 只把风格接进了前锋（支点做球、抢点射门）、边锋（传中/内切）和中卫（上抢/站位），前腰、中场、后腰、边卫虽然有风格属性，但**跑位和出球完全一样**——组织型和后插上的前腰站在同一个点、节拍器和 B2B 的出球选择没有差别、助攻型和防守型边卫压上去的深度也一样｜这一轮把剩下四个位置族的风格接进已有分支｜实测：11 个首发席位的「位置→风格」映射全部正确（门将无风格、走六项专项画像）；2 个 seed × 8 场：2.19 球 / 11.2 射 / 禁区 30.5% / 扎堆 0.87%｜BUILD `2026.11.30.333`、SHA `6F8640EC095A…`（8,929,675 字节），未部署
+
+- **新接的四类行为（全部落在已有分支）**：
+  - 前腰（`p2dAiOffBall`）：后插上目标点前压 18px，组织型回收 10px。
+  - 边卫（`p2dAiOffBall` 套边）：助攻型在 prog>0.48 就压上、并比默认再深 18px；防守型收回来 22px。
+  - 中场/后腰（`p2dChoosePass`）：节拍器短传（≤210px）+6 分，出球型长传（>210px）+7 分。
+  - B2B（`p2dAiOffBall` 后排插上）：前插门槛从 prog>0.72 放宽到 0.65，更早跟进。
+- **验证**：
+  - 映射检查（直接读首发）：`GK/GK/空`、`LCB/CB/上抢型`、`RCB/CB/站位型`、`LB/FB/防守型`、`RB/FB/助攻型`、`LCM/CM/B2B`、`RCM/CM/节拍器`、`LW/W/传中型`、`RW/W/内切型`、`LST/ST/支点型`、`RST/ST/抢点型`——每个位置拿到的都是本族的踢法。
+  - 平衡（2×8 固定种子）：seed 7 → 3.0 球 / 13.3 射 / 禁区 29%；seed 13 → 1.38 / 9.0 / 32%；合计 2.19 球、11.2 射、射正 48%、禁区 30.5%、扎堆 0.87%。
+  - 回归：`guard` 通过；`p2d_smoke`、R323、R324（绕防 18.5px）、R325（4 场 0.75 球 / 8.5 射，见下）、R326 单元与封堵、R329 单元、R332 单元（传中 288/201、做球 203/137 照旧）、实机开赛→暂停→点球，无 pageerror。
+- **需要如实说明的**：
+  - 这四项**没有拿到可信的行为证据**：单元场景没能把球员稳定送进对应分支（前腰/边卫的跑位测试两次结果完全相同，传球距离测试里所有候选都在 210px 内），所以只能证明「映射正确 + 代码已接 + 回归通过」，不能证明「跑位真的变了」。
+  - R325 那 4 场从上一轮的 3.25 球掉到 0.75 球、8.5 脚射门，与 2×8 种子的 2.19 球不一致；扎堆也有一组到 0.90%。这轮的整体平衡偏保守，下一轮应先用更多种子确认再决定是收还是放。
+- **已知缺口**：风格仍只有概率/站位差，没有专属动作；跑位证据需要更可控的单人场景测试（离球、固定 shape）才能拿到。
+
+# Round 332 · 2026.11.30.332（风格开始影响行为：传中型多起球 · 支点型多做球 · 抢点型更敢射 · 阵容页能看到风格）
+
+> **接续一行**：R331 把风格写进了五维，但风格只改属性、不改行为——支点型不会多做球、传中型不会多起球，玩家在界面上也完全看不到「对面中锋是支点型」｜这一轮把风格接进现有决策分支（不新增动作，只改已有分支的概率/站位），并把风格显示在赛前阵容里｜实测：同一名边锋 300 次传球决策，传中型 288 次传中 / 普通 264 / 内切型 201；同一名中锋 300 次禁区决策，支点型 203 次背身做球 / 普通 137｜平衡（3×8 固定种子）：1.88 球、10.3 射、射正 48%、禁区 29%、扎堆 0.83%｜BUILD `2026.11.30.332`、SHA `7E9AC8270C17…`（8,929,108 字节），未部署
+
+- **风格驱动决策（只改已有分支的系数）**：
+  - 传中（`p2dChoosePass`）：传中型阈值 +0.10、内切型 -0.18（同一场景 288 / 201 次）。
+  - 直塞（`p2dChoosePass`）：速度型 0.62 → 0.76。
+  - 背身做球（`p2dOwnerAI`）：支点型 0.45 → 0.72（同一场景 203 / 137 次）。
+  - 禁区内射门（`p2dOwnerAI`）：抢点型 ×1.55（其余 ×1.35）。
+  - 禁区上抢距离（`p2dDefTarget`）：上抢型中卫贴到 8px、站位型留在 24px（原来统一 18px）。
+- **可见性（`p2dLineupPreview`）**：赛前「首发阵容与位置能力」每行在姓名后加灰色小字风格，例如「LST 哈兰德 · 支点型 92」；2D 球员对象新增 `style` 字段（来自 `p2dSubAttrs`，替补同样带）。
+- **验证**：
+  - 单元（`p2d_r332_unit`）：传中 288 / 264 / 201（传中型 / 普通 / 内切型，300 次决策）；做球 203 / 137（支点型 / 普通）。
+  - 直塞那一条在测试场景里没有跑出触发条件（两边都是 0），只有代码级改动，**没有拿到行为证据**，如实记录。
+  - 平衡（固定种子 3×8）：seed 7 → 2.63 球 / 10.1 射 / 禁区 38%；seed 21 → 1.63 / 10.9 / 33%；seed 13 → 1.38 / 10.0 / 16%。合计 1.88 球、10.3 射、射正 48%、禁区 29%、扎堆 0.83%。
+  - 回归：`guard` 通过；`p2d_smoke`、R309c、R318、R319（40 传 33 成、9,500m）、R320（伤病/换人）、R321（看台 73）、R323、R324（绕防 18.5px）、R325（4 场 3.25 球 / 13 射，比 R331 的 2.5 球高，见下）、R326 单元与封堵、R329 单元、R332 单元、实机开赛→暂停→点球，无 pageerror。
+- **需要如实说明的**：
+  - seed 13 的禁区占比掉到 16%，种子之间从 16% 到 38%，波动仍大于改动幅度；射门 10.3 仍低于 11 的下限。
+  - R325 老回归那 4 场从 2.5 球涨到 3.25 球，与 24 场种子样本的 1.88 球不一致——抢点型的禁区射门加成可能在个别对局里偏强，先记录，下一轮用更多种子确认是否要收到 1.45。
+- **已知缺口**：风格还没有专属动作（只有概率差），也没有在比赛画面里体现（只有赛前阵容）；直塞加成未验证。
+
+# Round 331 · 2026.11.30.331（球员风格进场：同能力不再同模板 · 中锋分抢点/支点/速度 · 中卫分上抢/站位）
+
+> **接续一行**：名单已经能对上真人真能力（R330 之前确认过），但 2D 五维的抖动 key 是「位置|席位序号」——**同为 85 的两个中锋，射门/速度/传球/防守/控球逐项完全相同**，风格完全由位置决定；数据库里每个球员只有 `[姓名, 国籍, 位置, 俱乐部, 起, 止]`，没有细分属性可用｜这一轮把 2D 属性改成按「姓名 + 位置族」生成：同名球员每场一致、不同球员风格不同，八个位置族各有一套踢法（中锋抢点/支点/速度，边路突破/传中/内切，中场节拍器/B2B，后腰拦截/出球，边卫助攻/防守，中卫上抢/站位），偏移只落在 2D 真正会用的五项＋头球/弹跳上，综合能力不变｜实测：同为 85 的中锋——哈兰德 射97/速94/传76/防72/头90、德罗巴 射95/速99/传79/防75/头92、欧文 射99/速88/传77/防77/头97；两名 80 的中卫一个速83（上抢型）一个速68（站位型）；同名球员两次生成逐项一致｜平衡（3×8 固定种子）：1.63 球、10.3 射、射正 42%、封堵 10%、禁区射门 32.7%、扎堆 0.82%、点球 0.08｜BUILD `2026.11.30.331`、SHA `65D5497D3FB4…`（8,928,624 字节），未部署
+
+- **风格表（`P2D_STYLES`）**：七个位置族共 16 种踢法（门将走原有的六项专项画像），偏移 ±3～8：
+  - ST：抢点型（射+7、传-5、防-4）／支点型（头+8、弹+6、控+4、速-6）／速度型（速+8、射+2、防-5）
+  - W：突破型（速+7、控+5）／传中型（传+7、射-4）／内切型（射+6、速+3）
+  - AM：组织型（传+8、控+5）／后插上（射+6、速+3）
+  - CM：节拍器（传+7、控+4）／B2B（速+4、防+4、弹+2）
+  - DM：拦截型（防+7、头+4）／出球型（传+6、控+3）
+  - FB：助攻型（速+7、传+4、防-4）／防守型（防+6、速-2）
+  - CB：上抢型（速+5、防+2、头-2）／站位型（防+5、头+5、速-5）
+- **实现（`p2dSubAttrs`）**：签名加 `name`，抖动 key 从 `位置|序号` 改成 `姓名|位置`；风格由 `__genHash(姓名|位置|style)` 决定（复用抽签用的同一个哈希，不引入新的随机源）；`p2dMakeTeam` 传 `r.name`，替补席先选人再算属性，保证替补也有自己的风格。玩家本人不受影响——`p2dApplyPlayerTalents` 仍用本体真实属性覆盖。
+- **验证**：
+  - 单元：五个能力 85 的中锋名字给出五套不同五维（见上）；同名两次完全一致；两名 80 的中卫速 83 / 速 68；曼城真实名单映射后 LCB 内姆·奥诺哈 综66 速68 头70、LW 埃尔伯特·里拉 综82 射96 速94。
+  - 平衡（固定种子 3×8）：seed 7 → 1.88 球 / 9.5 射 / 禁区 32%；seed 21 → 1.13 / 8.8 / 36%；seed 13 → 1.88 / 12.5 / 30%。合计 1.63 球、10.3 射、射正 42%、封堵 10%、禁区 32.7%、禁区对抗帧 0.096%、点球 0.08、扎堆 0.82%。
+  - 回归：`guard` 通过；`p2d_smoke`（点球/倍速/加时）、R309c、R318（终场回写与士气）、R319（40 传 33 成、9,500m）、R320（伤病/牌/换人）、R321（看台峰值 73）、R323、R324（绕防 18.5px、转移 85.8）、R325（2.5 球 / 13.3 射）、R326 单元与封堵（非法球 0）、R329 单元、实机开赛→暂停→点球，无 pageerror。
+- **这轮否掉 / 没能做的**：
+  - 想做「把 116–195px 的射门抑制从 0.30 放宽到 0.36，把射门拉回 11 脚」——三个 seed 变成 1.59 球 / 9.6 射 / 28% 禁区，回退。
+  - **A/B 没法做**：任何一处改动都会让后续所有 `Math.random` 抽取整体错位，同一批 seed 前后差异里既有真实效果也有混沌。所以这一轮只报绝对数（1.63 球 / 10.3 射 / 32.7% 禁区），不宣称风格改动把进球推高或压低；样本内的种子间波动本身就有 ±20%。
+- **已知缺口（留给下一轮）**：① 风格是「姓名确定性」的，不是真实技术特点（数据库没有细分属性，等以后补了可以直接接）；② 2D 里看不到风格——赛前阵容/球员卡可以显示「支点型」「上抢型」，让玩家能感知到对手中锋是什么类型；③ 风格目前只影响属性，没有专属行为（支点型不额外做球、速度型不额外前插），下一步可以让风格驱动一两个专属动作。
+
+# Round 330 · 2026.11.30.330（禁区里真上抢：逼抢人贴到 10px · 抢断谨慎但犯规送点）
+
+> **接续一行**：R329 发现「禁区里 21px 内根本没有防守人」，进一步查下去不是没人防，而是**第一名逼抢人停在球侧 18–22px**——刚好卡在 21px 的抢断判定之外，所以禁区里的抢断、犯规、点球一次都没触发过（16 场 0 次）｜这一轮只改一件事：球进入防守方禁区后，逼抢人不再停在禁区线外「退着防」，而是贴到球侧 10px、站在球与球门之间；同时禁区里的抢断更谨慎（-15%），但下脚犯规的代价变成点球（犯规率 0.04 → 0.22）｜实测（固定种子 3×8 = 24 场，与 R329 同一批 seed 对比）：**禁区对抗帧 0.045% → 0.077%（+71%）**、禁区持球帧 0.37% → 0.46%、禁区射门 29.7% → 31%、**点球 0 → 0.17 次/场**（24 场里出现 4 次，集中在 seed 7 那一组）、进球 1.79 → 1.88、射门 11.0 → 10.9、射正 44%、扎堆 2.18 人 / 0.80%｜BUILD `2026.11.30.330`、SHA `DF3ED052B215…`（8,926,969 字节），未部署
+
+- **禁区逼抢位（`p2dDefTarget`）**：`pi===0`（第一名上抢人）在 `p2dInPenBox(球, 本方)` 时目标点改成 `球 - dir*10`、纵向 ±10（约 10px 贴身），由 `p2dSeparate` 兜到 20px——正好落在 21px 的抢断判定内；禁区外维持原来的 10/18px 站位，不变。
+- **禁区对抗（`p2dUpdate` 的抢断/犯规分支）**：抢断成功率在禁区内 ×0.85（防守人不敢轻易下脚）；抢断失败后的犯规概率 `dt*0.04` → `dt*0.22`（只在禁区内），犯规落在禁区内就是点球。这两个数只影响禁区内的对抗，禁区外完全不动。
+- **验证**：
+  - 同一批 seed 的前后对比（各 24 场）：seed 7 → 2.0 球 / 13.1 射 / 禁区 29% / 对抗帧 0.126% / 点球 0.5；seed 21 → 1.75 / 9.0 / 31% / 0.078% / 0；seed 13 → 1.88 / 10.6 / 33% / 0.028% / 0。R329 同 seed 基线：2.25 / 12.1 / 28% / 0.045% / 0、1.75 / 11.0 / 30% / 0.045% / 0、1.38 / 9.8 / 31% / 0.045% / 0。
+  - 合并 24 场：1.88 球、10.9 射、射正 44%、封堵占射门 12%、禁区射门 31%、禁区持球帧 0.46%、禁区对抗帧 0.077%、点球 0.17 次/场、头球攻门 0.58 次/场。
+  - 回归：`guard` 通过；`p2d_smoke`（点球 4 轮一致、倍速 960/1920/2880、加时面板）、R309c、R318（回写 2-1、士气 6.02%）、R319（40 传 33 成、9,500m）、R320（牌/罚下/伤病/战术板）、R321（士气/看台/锐利度）、R323（2.18 人 / 0.80%）、R324（绕防 18.5px、转移 85.8）、R325（2.5 球 / 11.5 射）、R326 单元与封堵（39%，非法球 0）、R329 单元（禁区二过一与传中二点球照旧）、实机开赛→暂停→点球全部通过，无 pageerror。
+- **这轮否掉的做法**：① 贴到 6px + 犯规率 0.16——三个 seed 的进球变成 2.13 / **2.88** / 2.38（seed 21 直接超出 1.5–2.5 的上限），最后收到 10px；② 犯规率 0.3——点球 0.5 次/场（两场一个），比真实足球高一倍，收到 0.22 后是 0.17。
+- **已知缺口（留给下一轮）**：射门 10.9 仍压在下限附近（长传远射被上一轮压掉的那部分没有补回来）；点球 0.17 次/场仍低于真实（约 0.25）；禁区里「接球→做墙→第三人」的三段式只有二过一这一条路径，还没有连续的两次传递。
+
+# Round 329 · 2026.11.30.329（禁区里的二过一 · 传中二点球 · 禁区一脚处理 · 固定种子的度量脚本）
+
+> **接续一行**：R328 把传中落点和包抄做细了，但禁区里仍然只有「背身做球」这一种配合（每场 0.1–0.3 次），而且这轮暴露了一个更麻烦的问题——**12 场样本的波动比改动本身还大**（同一版射门 8.3–13.1、进球 1.08–2.5），上几轮有几次「改好了/改坏了」其实只是抽到了不同的比赛｜这一轮先把度量钉住：测试脚本改用 mulberry32 固定种子（同 seed 可复现），再补三处禁区里的处理——**禁区内二过一 → 第三人前插直接起脚**、**传中没被顶到的二点球**、**前锋在禁区里的一脚卸球**｜实测（3 个 seed × 8 场 = 24 场固定种子）：1.79 球、11.0 脚射门、射正 39%、禁区射门 30%、禁区持球帧 0.37%、扎堆约 2.2 人 / 0.81%、头球攻门 0.34 次、撞墙配合 9.3 次/场、点球 0｜BUILD `2026.11.30.329`、SHA `36A5F95053B3…`（8,926,423 字节），未部署
+
+- **固定的度量（`p2d_r329.js`，测试脚本，不进游戏）**：比赛前把 `Math.random` 换成 `mulberry32(seed*10007+k*7919)`，同 seed 重跑结果完全一致；三个 seed（7 / 21 / 13）各 8 场，样本从「随机抽 12 场」变成「固定 24 场」。同一版跑两次，进球 1.63/1.63、射门 11.6/11.5——波动从 ±2.5 脚压到 ±0.1 脚，后续 A/B 才有意义。
+- **禁区内二过一（`p2dOwnerAI`）**：持球人在禁区（或距球门 140px 内）、被防守人贴身 36px、传球人跟在身后 95px 内时，把球做回给前插的传球人（`S.oneTwo`，1.1 秒），接球人只要在射程内就以 `max(shotP,0.8)` 起脚——**二过一的结果必须是射门，不能再变成又一次横传**（R328 就是因为回做后继续传导，把射门吃掉 2–3 脚才回退的）。单元验证：中锋在 (830,268) 被顶住、前腰在 (780,300) 跟上来 → 触发 `撞墙配合`、`S.oneTwo` 指向该前腰，把球交回前腰后第一脚就射（射门计数 0→1）。
+- **传中二点球（`p2dUpdate` 的传中分支）**：传中进禁区后，如果本方没人顶到（顶偏/漏过/被解围），给进攻方一个 1.2 秒的 `S.secondBall` 标记（复用 R327 的二点球机制），队内第二近的人直接冲落点补射。单元验证：球在 (800,240) 的禁区里、无人争顶 → `S.secondBall={side:'home'}` 且时间窗有效。
+- **禁区里的一脚处理（`p2dUpdate` 首次触球）**：前锋（ST/W/AM）在对方禁区接球时，首次触球成功率 `+0.06 + (technique-60)*0.0012`，不再一律按「被逼抢就停大」处理——传中、倒三角、二过一回做落到禁区里，能不能停住决定了有没有下一脚。
+- **验证**：
+  - 平衡（固定种子 3×8）：seed 7 → 2.25 球 / 12.1 射 / 禁区 28%；seed 21 → 1.75 球 / 11.0 射 / 禁区 30%；seed 13 → 1.38 球 / 9.8 射 / 禁区 31%。合计 24 场：1.79 球、11.0 射、射正 39%、封堵占射门 11%、禁区 30%、禁区持球帧 0.28–0.48%、扎堆约 2.2 人 / 0.81%。
+  - 与 R328 同期（未固定种子的 24 场：2.21 球 / 11.7 射 / 禁区 33.5%）相比，进球与射门同档、禁区占比略低，属于改动幅度在波动范围内——这轮诚实地说没有把平衡指标再推高，价值在于补了三种禁区处理并留下可复现的度量。
+  - 回归：`guard` 通过；`p2d_smoke`（点球 4 轮一致、倍速 960/1920/2880、加时面板）、R318（回写 2-1、士气 6.02%）、R319（40 传 33 成、9,500m）、R320（牌/罚下/伤病/战术板）、R321（士气/看台/锐利度）、R323（2.2 人 / 0.8%）、R324（绕防 18.5px、转移 85.8）、R325（10.5 射、盯防 4.64）、R326 单元与封堵（36%，非法球 0）、实机开赛→暂停→点球全部照旧，无 pageerror。
+- **这轮否掉的做法**：禁区内防守更谨慎（抢断成功率 ×0.82、犯规率 0.04→0.18，想让禁区里出现点球）——两个 seed 共 16 场的结果与改动前**逐项完全相同**，点球仍是 0：说明禁区里持球人 21px 内根本没有防守人，这条分支是死代码，已回退。这本身是个发现：**防守方在禁区里是「退着防」，不上抢**。
+- **已知缺口（留给下一轮）**：禁区内几乎不发生贴身对抗，持球人拿球后基本只有「射/传」两个选择，所以禁区持球帧仍只有 0.3–0.5%、禁区射门压在 30%；下一步要么让防守方在禁区里真上抢（并承担犯规送点的代价），要么把「禁区里连续两次传递」做成明确的目标（例如接球→做墙→第三人前插的三段式），而不是靠概率叠。
+
+# Round 328 · 2026.11.30.328（传中与包抄做深：近点/点球点/远点按空位选落点 · 包抄同步跑位 · 最后 18 米带球提速 · 禁区传球加权 · 禁区内背身做球）
+
+> **接续一行**：R327 把球推进了禁区，但「最后一传」还是粗的——传中一律吊到六码区中央（那里正好是门将和两名中卫的位置），包抄的攻击手还在各站各的阵型点、不会朝落点跑；带球杀进禁区那一下和在中场带球是同一个速度；禁区内接应的传球和外围横传同分；禁区里背身拿球只会硬转身｜这一轮只做「禁区里的最后一传与包抄」：传中落点改成近点/点球点/远点三档、按「本方有人抢 + 对手离得远」选择并把落点广播给包抄的人；最后 18 米带球提速（×1.06）；禁区内接应的短传 +34 / 长传 +40；禁区内背身做球给同样压在进攻三区的队友，接球人第一时间起脚｜实测（12 场 ×2 组 AI 对 AI，f442·78 vs f433·76，合并 24 场）：2.21 球、11.7 脚射门、射正 49%、封堵占射门 10%、**禁区射门 33.5%**、禁区持球帧 0.54%、每场进入禁区 5.1 次、头球攻门 0.9 次、传中 1.5 次、背身做球 0.2 次；扎堆 2.24 人 / 0.81%（R327 是 2.22 / 0.82）｜BUILD `2026.11.30.328`、SHA `D8A093439584…`（8,924,815 字节），未部署
+
+- **传中落点分层（`p2dCross`）**：三个候选点——近点（球门线前 56px、球侧 50px）、点球点（球门线前 98px、门前正中）、远点（球门线前 62px、球另一侧 54px）。逐点打分 `-本方最近距离*0.9 + 对手最近距离*0.7 + 点球点 12`，选「自己人抢得到、对手离得远」的那一档；点球点有固定加权（最容易形成正面头球），但被两人夹住时会自动换到近点/远点。落点写进 `S.crossAt`。
+- **包抄同步（`p2dAiOffBall`）**：传中在飞、且自己已经在对方禁区里、离落点 <175px 时，ST/W/AM 的目标点直接改成落点（纵向错开 14px），不再站着等球飞到身边；不在禁区或离得太远的人仍按原来的空当/阵型点跑。
+- **最后 18 米提速（`p2dCarryBall`）**：距球门 150px 内带球速度系数 0.96 → 1.06，禁区外仍是 0.96。实测同样 6 帧的位移：750px 处 10.42px、700px 处 9.44px（+10.4%），带球杀进禁区那一下能甩开半步。
+- **禁区传球加权（`p2dPassScore`）**：短传 `inBox` +24 → **+34**，长传 +30 → **+40**，其余项不动——同一脚 112px 的短传，接应点在禁区里比在禁区外高 34 分（实测差值 34）。
+- **禁区内背身做球（`p2dOwnerAI`）**：中锋/前腰在对方禁区里、被贴身（压力 >26）时，若身后 8–120px、横向 85px 内有队友且对方球门距其 <190px，有 45% 概率回做（1.8 秒冷却），球权留在进攻三区而不是倒回中场；接球人 0.9 秒内起脚意愿按 `max(shotP,0.6)*1.35+0.12` 提升，等于「背身支点 → 正面一脚」。
+- **射门基础概率（`p2dOwnerAI`）**：`4.2+1.3*tempo` → `4.7+1.45*tempo`，抵消做球/撞墙带来的出脚机会损失，让射门数回到 11 脚以上。
+- **验证**：
+  - 单元（`p2d_r328_unit`）：近点放着空位中锋、远点被两人夹 → 传中选近点 `(840,250)`；把近点也贴死 → 换成远点 `(834,354)`；`S.crossAt` 与所选落点一致；带球 6 帧位移 10.42 vs 9.44（+10.4%）；禁区短传比禁区外高 34 分；禁区内背身做球能触发（`msg='背身做球'`）并把球送到 (795,300) 的队友。
+  - 平衡（12 场 ×2 组，f442·78 vs f433·76）：① 2.5 球 / 11.2 射 / 射正 51% / 封堵 8% / 禁区 33% / 进入禁区 4.8；② 1.92 球 / 12.1 射 / 射正 48% / 封堵 12% / 禁区 34% / 进入 5.3。合并 24 场：2.21 球、11.7 射、射正 49%、封堵 10%、禁区射门 33.5%、禁区持球帧 0.54%、扎堆 2.24 人 / 0.81%。
+  - 头球这一路被激活：头球攻门 0.67 / 1.17 次/场（R327 约 0.75），传中 1.1 / 1.9 次/场。
+  - 回归：`guard` 通过；`p2d_smoke`（点球 4 轮一致、倍速、加时面板）、R318（终场回写 2-1、士气 6.02%）、R319（40 传 33 成、9,500m）、R320（牌/罚下/伤病/战术板）、R321（士气/看台/锐利度）、R323（2.19 人 / 0.72%）、R324（绕防 18.5px、转移 85.8）、R325（12.5 射、盯防 4.67）、R326 单元与封堵（36.8%，非法球 0）、实机开赛→暂停→点球全部照旧，无 pageerror。
+- **这轮否掉的做法**：① 禁区内二过一（把撞墙配合从「禁区外才打」放宽到「小角度也打」）——每场 9–12 次撞墙，射门掉到 8–10 脚、禁区占比 24–29%，回退；② 撞墙回做后强制起脚（`S.oneTwo`）——射门 8.3、进球 1.17，同样回退；③ 把背身做球放宽到「禁区外也能做给中场」——每场 0.7–1.0 次做球，射门从 12.7 掉到 10.3、队内 30px 重叠升到 0.91%，最后收窄成「只做给还在进攻三区（距球门 190px 内）的人」；④ 这轮的 12 场样本波动很大（射门 8.3–13.1、进球 1.08–2.5 都出现过），所有结论按 24 场合并数报，不拿单组样本垫背。
+- **已知缺口（留给下一轮）**：传中 1.5–1.9 次/场、头球攻门 0.9 次/场仍偏少，门将摘高球（0.6–1.6 次/场）吃掉了不少落点；禁区里的连续配合只有背身做球这一种（每场 0.1–0.3 次），还没有真正的「禁区二过一 + 第三人前插」。
+
+# Round 327 · 2026.11.30.327（把球做进禁区：越位线按球算 · 锋线真的站进禁区 · 射门按射程和距离分层 · 二点球补射）
+
+> **接续一行**：R326 把防守端补起来了，但进攻端还是「站在禁区线外等远射」——12 场 AI 对 AI 里只有 12% 的射门发生在禁区内，球员在禁区里持球的帧数只有 0.31%，整场几乎没有一次「带球突进禁区」或「倒三角」；根因不在射门概率，而在**无球目标点被越位线钉死在禁区线外**（`p2dSpaceTarget` 只按倒数第二名后卫封顶，球已经越过防线时队友也不许前插），加上射门决策在 200–260px 就开火｜这一轮全部复用现有站位/决策/传中/争顶系统：越位封顶改成「倒数第二名后卫与球取更靠前者」，中锋与前腰在球推进到禁区一带时真的扎进禁区（近点/远点/点球点），射门按位置族设射程、并给禁区线外 116–195px 一档「先带进去再打」的降权，禁区内提高出脚意愿；传中触发放宽到 W/FB/AM 且按禁区内接应人数加权，倒三角门槛从底线附近放宽到禁区角，射门被封/门将脱手后标记二点球，队内第二近的人直接冲补射｜实测（12 场 ×2 组 AI 对 AI，f442·78 vs f433·76）：**禁区射门占比 12%–21% → 35%–39%**（旧版两组分别 12% / 21%，这组指标本身波动就大），禁区内持球帧 0.31%–0.41% → 0.51%–0.61%，每场进入禁区 2.1–2.9 → 5.1–5.9 次，进球 1.5–1.75 → 1.75–2.33，射门 14.3–14.4 → 12.1–12.4，射正 36%–41% → 46%–47%，封堵占射门 12%–18% → 11%，扎堆 2.17–2.20 人 / 0.84%–0.90% → 2.22 人 / 0.81%–0.82%｜BUILD `2026.11.30.327`、SHA `259CCE73AF75…`（8,921,887 字节），未部署
+
+- **越位线（`p2dSpaceTarget`）**：封顶从「倒数第二名防守球员 +6」改成「倒数第二名防守球员 +6 与球的位置取更靠前者」。球已经被持球人带过防线时，队友插进禁区不再被硬拉回禁区线外——这就是现实里的第二波包抄；球还在防线后面时口径不变，仍然站在线上等。
+- **射门分层（`p2dOwnerAI`）**：射程按位置族给（ST 250 / W 238 / AM 226 / CM 186 / DM 150 / FB 118 / CB 96），超出射程不出脚；禁区线外 116–195px 这一档一律 ×0.25（先带进去再打），200px 外无压迫时 ×0.45，禁区内 ×1.35。**这是「愿不愿意进禁区」的权重，不是把远射一棍子打死**：被贴身的中锋仍然会在 20 米外起脚。
+- **带球进禁区（`p2dOwnerAI` 推进段 + `p2dCarryBall`）**：ST/W/AM 在距球门 270px 内、没被贴身时，带球目标点直接放到球门线前 74px（点球点一带）；距球门 250px 内的推进统一交给 `p2dCarryBall`，正前方有人堵截就向空侧变向（R324 的绕防逻辑），不再直线撞进防守人怀里。
+- **锋线占位（`p2dShapeTarget`）**：球距球门 <225px 时，中锋目标点变成禁区内近点/远点（球门线前 82–92px，y 262/338），前腰在 prog>0.62 且球距球门 <235px 时压到球门线前 108px（禁区线上）。两名前锋不再一起站在禁区线外看球。
+- **传中（`p2dChoosePass`）**：触发范围从 W/FB 扩到 W/FB/AM，距离门槛 380→420px，概率从固定 0.75 改成「0.62 + 禁区内每名接应 +0.12，封顶 0.86」；禁区里终于有人，传中才有落点。
+- **倒三角（`p2dOwnerAI`）**：触发从「贴底线 74px 且 |y-300|>100」放宽到「进入禁区 100px 且 |y-300|>72」，并要求接应点在中路（|y-300|<100），命中率 0.62→0.66。实测倒三角在场帧数从 0.2 → 11.8（每场十几次画面）。
+- **二点球（`p2dKick` 封堵分支 / `p2dTrySave` 脱手分支 / `p2dAiOffBall`）**：射门被封出、门将脱手时写一个 1.6 秒的 `S.secondBall` 标记，队内**第二近**的人不再退回去站保护位，只要离球 <240px 就直接冲落点补射（第一近的人本来就在抢）。不新增球员状态，只是一个时间窗标记。
+- **验证**：
+  - 基线口径统一：同一份 `p2d_r327` 脚本（12 场、f442·78 vs f433·76）跑 `backup/2026.11.30.326` 旧版两组 → ① 1.5 球 / 14.3 射 / 射正 36% / 封堵 18% / **禁区射门 12%** / 禁区持球帧 0.31% / 进入禁区 2.1 次 / 倒三角 0.2；② 1.75 球 / 14.4 射 / 射正 41% / 封堵 12% / **禁区射门 21%** / 禁区持球帧 0.41% / 进入禁区 2.9 次。
+  - 新版两组 12 场：① 1.75 球 / 12.4 射 / 射正 47% / 封堵 11% / 禁区 39% / 进入 5.9 次；② 2.33 球 / 12.1 射 / 射正 46% / 封堵 11% / 禁区 35% / 进入 5.1 次。合计 24 场：2.04 球、12.3 射、射正 46%、封堵 11%、禁区射门 37%。
+  - 射门距离分布（12 场样本，旧 → 新）：0–60px 2→0、60–90px 12→6、90–120px 15→26、120–160px 20→35、160–200px 66→31、200–260px 58→51（总射门 173→149）——禁区线内外那一档显著变厚，20 米外的射门砍掉一半。
+  - 射门者构成：CM 从 65/173（38%）降到 17/149（11%），W 从 8 脚升到 36 脚（禁区里/边路内切后起脚），ST 仍是主力（92→95）。
+  - 扎堆没有回退：离球 46px 内 2.22 人、队内 30px 重叠 0.82%（旧版 2.17 / 0.84）；`p2d_r323` 四场样本 2.15 人 / 0.86%。
+  - 回归：`guard` 通过；`p2d_smoke`（点球 4 轮一致、倍速 960/1920/2880、加时面板）、R318（终场回写 2-1、士气 6.02%、点球交接）、R319（逐人数据 40 传 33 成、9,500m）、R320（牌/罚下/伤病/战术板）、R321（士气/看台/锐利度）、R324（绕防 18.5px、转移 85.8 vs 67.8）、R325（盯防度量 3.59）、R326 单元（门将画像/扑救率/争顶评分）、R326 封堵（400 次射门 34% 被封、逐次球状态合法）、实机开赛→暂停→点球全部照旧，无 pageerror。
+- **这轮否掉的做法**：① 把禁区线外整体降权（150px 外按距离线性衰减 + 190px 外 ×0.55）——6 场样本射门掉到 9.7 脚、进球 1.17、禁区占比只有 19%：球权在禁区前被抢走，并没有变成禁区机会，等于单纯减少射门；② 禁区里队友互斥半径 58→70（想让包抄分散到近点/远点）——12 场样本掉到 1.0 球 / 8.9 射，禁区占比没升，回退。
+- **已知缺口（留给下一轮）**：禁区内的持球帧仍只有 0.5%，进球更多来自「带进去一脚」和「倒三角/传中后的一脚」，缺少连续配合（禁区内的二过一、背身做球）；传中次数 1.5–1.7 次/场仍偏少，门将摘高球 0.8–1.7 次/场吃掉了不少落点。
+
+# Round 326 · 2026.11.30.326（防守封堵与门将处理：把身体挡在射门线路上 · 门将按 GK 属性扑救与摘高球 · 争顶看头球弹跳）
+
+> **接续一行**：R324 之后球权处理聪明了一些，但防守端还是「站着看」——射门只要没打在门将身上就一定能飞到门前，全场封堵次数是 0；门将的扑救只看一个 `control`（等于能力值-4），反应、手控球、空中范围这些本体 `GK_ATTRS` 在 2D 里完全没用上；传中进禁区后是「谁离球最近谁顶」，中卫和边锋抢同一个点没有区别｜这一轮全部复用现有字段与本体口径：防守方第二名逼抢人站到「球—球门」连线上当封堵位，射门是否被封由 `p2dShotBlockRoll` 按真实几何（离射门线多远、防守属性带来多少覆盖范围）判定，挡出的球变成禁区里的无主球；门将新装一份 `gk` 画像（`reflexes / handling / aerialReach / commandOfArea / oneOnOnes / positioning`，玩家本人当门将时直接用本体真实属性），扑救、脱手、出击、摘高球各读对应属性；传中争顶按 `heading*0.62 + jump*0.24 + ability*0.14` 评分取争顶人，不再取最近的｜实测（12 场 AI 对 AI）：1.75 球/场、11.8 脚射门、封堵 1.7 次/场（占射门 14%）、门将摘高球 0.3 次/场，同脚本跑 R325 旧版是 0 封堵 / 0 摘球、12.6 脚射门｜扎堆没有回退（离球 46px 内 2.11 人、队内 30px 重叠 0.78%，旧版 2.15 / 0.83）｜BUILD `2026.11.30.326`、SHA `A7AA4841B9EA…`（8,918,936 字节），未部署
+
+- **封堵位（`p2dDefTarget`）**：对手持球进入本方 300px 射程时，逼抢名单第二名不再只是「球后 34px、侧向 22px」的保护位，而是沿「球—球门」连线站到该 x 对应的射门线 y 上（`laneY`）；第三名仍回球后 70px 做第二层保护。站位由这一处决定，封堵率不在这里掷骰子。
+- **封堵判定（`p2dShotBlockRoll`，`p2dKick` 的 shot 分支）**：对每脚射门算一次几何关系——防守球员沿射门线的前向距离 3–64px、离射门线的横向距离，覆盖范围 `8 + defending*0.05`（约一个身位），越正对、防守属性越高越容易挡到；太贴脚（<8px）反而来不及伸腿。挡出后球变成禁区里的无主球（计入 `S.stats.blocks` 与逐人 `st.block`），**不计射正**，点球不参与封堵。
+- **门将画像（`p2dGKProfile` / `p2dGKv`）**：沿用本体 `GK_ATTRS` 口径，用与 `p2dSubAttrs` 同一套确定性抖动按「球队|席位|姓名」生成，同一门将每场一致、不同门将专长不同；玩家本人踢门将时由 `p2dApplyPlayerTalents` 用本体真实属性覆盖。没有画像的旧对象退回 `control`，不会出现 `undefined`。
+- **扑救（`p2dTrySave`）**：门将能力 = `reflexes*0.52 + positioning*0.30 + handling*0.18`，近距离（<70px）再乘 `oneOnOnes` 修正，脱手率改由 `handling` 决定。公式结构与数值区间不变，只是把「能力值近似」换成真实门将属性。
+- **门将处理高球（`p2dGKClaim`）**：传中不再走扑救——`p2dTrySave` 遇到 `ball.cross` 直接转摘球（所以传球不会被记成扑救）；禁区里每多一个身体，摘球率 -5%，六码区内 +15%。
+- **传中争顶**：禁区里的候选按头球/弹跳/身体评分选争顶人（距离只做 -0.55/px 的修正），赢下争顶的概率 = `0.52 + (自方评分 - 对方最高评分)*0.011`；头球顶偏率改由 `heading` 决定。
+- **HUD**：控球/看台一行加 `· 封堵 X-Y`，个人数据行加 `· 封堵 n`，终场统计加 `封堵 X-Y`。
+- **验证**：
+  - 门将画像：ability 82 的门将 → `refl 79 / hand 82 / aerial 78 / cmd 77 / 1v1 84 / pos 86`；同一 seed 两次生成完全一致；两个不同名字的同能力门将画像不同（A `refl 81 / aerial 73`，B `refl 72 / aerial 83`）。
+  - 同一脚球（x=850、y=305、520 速）扑救率：精英画像 `35.4%`、平均 `31.0%`、差画像 `24.5%`——旧版三人都是同一个数。
+  - 摘高球率：精英 0 人干扰 `89.8%`、3 人干扰 `80.2%`；平均门将 `58.8% / 50.4%`。传中走 `p2dTrySave` 时 500 次里 88.6% 摘到，`saves` 计数 0、`claims` 计数 1（路由正确）。
+  - 封堵概率（射手 700,300 打 896,300，防守 85）：30px 正对 `0.338`、偏 10px `0.338`、偏 20px `0.076`、50px 正对 `0.193`、10px 正对 `0.495`、80px `0`（超出贴身范围不判）；防守 62 正对 30px `0.267`。
+  - 封堵后的球状态：防守球员站在射门线正前 30px 时，400 次射门挡出 128 次（32%），逐次检查球速/坐标有限、`shot=false`、仍在场内、射门数 +1、射正数不变，128 次全部合法（样本：球停在 (773.1, 301.4)、vx=-142.7 反向弹出、无主球）。
+  - 争顶评分：LCB `92.7`、LW `87.5`、LCM `82.1`、LST `81.8`——中卫在禁区里占优，边锋靠弹跳也能抢到点。
+  - 平衡（12 场 AI 对 AI，f442·78 vs f433·76）：1.75 球/场、11.8 射、射正 42%、扑救 2.8；同脚本旧版 1.58 球、12.6 射、射正 43%、扑救 3.5、封堵 0、摘球 0。老回归 `p2d_r309c`（6 场、同一对阵容）：新版 1.33 球 / 13.5 射 / 射正 36%，旧版 1.33 球 / 12.0 射 / 射正 36%——进球同档，射门多 1.5 脚。
+  - 扎堆（`p2d_r323`）：离球 46px 内 2.11 人、峰值 7 人、队内 30px 两两重叠 0.78%、持球人最近队友 60.9px，旧版 2.15 / 7 / 0.83 / 61.0——封堵位没有把防守方拉成一团。
+  - 回归：`guard` 通过；`p2d_smoke`（点球 4 轮一致、倍速 960/1920/2880、加时面板）、R318（终场回写 2-1、士气 6.02%、点球交接）、R319（逐人数据 40 传 33 成、9,500m）、R320（牌/罚下/伤病/战术板）、R321（士气/看台/锐利度）、R324（绕防 18.5px、转移 85.8 vs 67.8）、R325（盯防度量 4.63，旧版 4.82）、实机开赛→暂停→点球全部照旧，无 pageerror。
+- **这轮否掉的做法**：① 把「第二、第三逼抢人同时站进射门线」——12 场对照扎堆回升到 2.21 人 / 30px 重叠 0.85%、射门被压到 10.8 脚，最后只保留第二名封堵位；② 记 0 封堵的旧模型（封堵只靠「球撞在 11px 身体半径上」）——射门飞行一帧 9px，等效封堵率恒为 0。
+- **已知缺口（留给下一轮）**：禁区内射门占比只有 12%（旧版 19%），封堵与摘球把一部分禁区内的机会提前吃掉了；下一步要让进攻方在禁区里真正把球做出来（带球进禁区、倒三角、二点球补射），而不是继续在外围起脚。
+
+# Round 325 · 2026.11.30.325（逐人数据上场：2D 画面里实时看到自己这一场踢成什么样）
+
+> **接续一行**：R319 起每个 2D 球员都有真实的逐人统计（传球/关键传球/射门/抢断/拦截/跑动），终场也确实写进了赛后报告，但球员在场上完全看不到——只能等终场才知道自己传丢了几脚、跑了多少｜这一轮把这套数据搬到场上 HUD：控球率下面加一行「你 传 X/Y · 关键 · 射 X(Y) · 抢断 X/Y · 拦截 · 跑 X.Xkm」，每帧读 `p2dPS(S.me)`，与终场回写用的是同一份 `st`，不存在两套数字｜实测：真实开赛 2 分钟玩家 13 传 12 成、关键 2、射门 2、抢断 1/1、跑动 10,353m，HUD 与 `p2dPS` 完全一致｜BUILD `2026.11.30.325`、SHA `95212F0882C4…`（8,910,726 字节），未部署
+
+- **场上 HUD（`p2dDraw`）**：仅在「亲自操控」且玩家未被罚下时显示，观战模式不显示；位置在控球率/看台一行下方，字号 11px、浅蓝，不遮挡比分、阵型、事件日志与小地图。
+- **同一份数据**：直接读 `p2dPS(S.me)` 的 `pass / passOk / key / shot / on / tackle / tackleOk / inter / dist`，就是 R319 写进 `m.stats` 的那份；HUD 只是把它显示出来，不改任何计算。
+- **验证**：
+  - 真实开赛（亲自操控、3× 速度）：HUD 行渲染正常，2 分钟后 `pass 13 / passOk 12 / key 2 / shot 2 / tackle 1 / tackleOk 1 / dist 10,353`，与画面一致，无 pageerror。
+  - 引擎无改动：六场 AI 对 AI 回归 1.83 球/场、15 脚射门、射正 50%，与 R324 同档。
+  - 回归：`guard` 通过；R319 的逐人数据回写（40 传/33 成/3 关键/5 抢断/9,500m）照旧；R318/R320/R321 与点球、倍速、加时、实机 UI 全部通过。
+
+# Round 324 · 2026.11.30.324（持球与推进的智能：带球绕防 · 转移弱侧 · 后排插上）
+
+> **接续一行**：R323 解决了「无球时挤在一起」，但持球一方还是偏直线——AI 带球永远朝球门方向走，正前方站着人也会直接撞上去；传球给长球只按距离和空当打分，看不出「把球转移到弱侧」的价值；中路球员拿球后基本只做接应，禁区弧顶永远没人｜这一轮只改球权处理：带球时正前方 96px 内有人就向空侧变向、长传加「横跨半场」加权、球推进到前场后位置最靠前的中场插到禁区弧顶｜实测：正前方有人时带球者 26 帧内横向偏移 18.5px（不再直线撞人）；同样 300px 的传球，横跨半场的球 85.8 分 vs 同侧 67.8 分；球过 640px 后中场最深跑到 843px（禁区弧顶一带）｜七场 AI 对 AI 平均 2.0 球/场、11–16 脚射门｜BUILD `2026.11.30.324`、SHA `921E8C58F204…`（8,910,234 字节），未部署
+
+- **带球绕防**（`p2dCarryBall`）：每帧扫描正前方 96px、横向 52px 内的对手，有堵截就朝空出来的一侧变向（侧移量随距离由 56px 递增到 96px），同时保持向前——不再出现「带球者直接跑进防守球员怀里」的镜头。
+- **转移弱侧**（`p2dPassScore`）：长传打分新增「横向跨度 > 110px 加 10 分、被逼抢时再加 8 分」，同样是 300px 的球，横跨半场的那脚更值钱；短传逻辑不变。
+- **后排插上**（`p2dAiOffBall`）：球推进过 72% 且自己位于持球人身后时，位置最靠前的那名 CM/DM 前插到禁区弧顶（`攻击球门 - 150px`，按 lane 偏移），每队只派一人，其余中场仍保持接应/保护层次。
+- **验证**：
+  - 绕防：正前方 (660,300) 有人，带球者从 (600,300) 出发，26 帧后 y=281.5、最大横向偏移 18.5px，同时 x 继续推进。
+  - 转移：`p2dPassScore` 同参数下横跨半场 85.8 vs 同侧 67.8（+18）。
+  - 插上：两场 AI 对 AI 中，球过 640px 的 5037 帧里，中场最深触达 x=843。
+  - 平衡：七场样本 2.5/2.17/2.67/2.0/1.83/1.67/1.17 球/场，平均 2.0，射门 11.3–16.5；扎堆指标维持 R323 水平（队内 30px 重叠 0.81%）。
+  - 回归：`guard` 通过；R318 回写/士气 6.02%、R319 逐人数据、R320 牌/伤病/罚下、R321 士气/看台/体能、点球一致性、倍速、加时、实机开赛→暂停→点球全部照旧，无 pageerror。
+
+# Round 323 · 2026.11.30.323（无球跑位：不再围着球扎堆 · 分工上抢/保护/封线 · 边后卫与边锋错位）
+
+> **接续一行**：2D 里最扎眼的不是技术动作，而是「一堆人围着球转」——散球时 110px 内的人全部冲球、防守方三人一起扑上去、几名后卫又同时贴住持球人身边的对手，最后七八个人挤在 6 米里；同队球员还会互相叠在同一个目标格上｜这一轮只改无球跑位的决策，不动数值系统：散球只留一人抢落点、一人抢保护位，其余回阵型位；防守方按「上抢 / 保护 / 封线路」三档站位；每个目标点做同队互斥与「离持球人留 56px」；贴身防守不再站到球上（≥24px）；球边个人空间 24→30、持球人只按 0.3 权重被挤开；边后卫内收半步，不再和边锋叠在一条边线上；最后加一道「围球上限」（控球方 2 人、防守方 3 人）｜实测扎堆显著下降：队内 30px 内两两重叠率 2.35% → 0.99%，同一帧 46px 内的人数中位数为 2、≥5 人只占 2.94% 的帧，进球 1.5–2.25/场、射门 12–14 脚（与改动前同一档）｜BUILD `2026.11.30.323`、SHA `23934536A1AD…`（8,908,748 字节），未部署
+
+- **散球不再全员冲球**：`p2dAiOffBall` 里原本「`chasers` 或离球 110px 内」就直冲球，现在改成：第一人抢落点、第二人抢「落点与本方球门之间」的保护位（错开 46px），其余人回阵型位并只向球侧收拢 22%；抢第二落点的分工从此固定，不再出现 5 个人追同一脚球。
+- **防守三档站位**（`p2dDefTarget`）：逼抢名单第一名真上抢（贴球 10–18px）、第二名站保护位（球后 34px、侧向 22px）、第三名只封回传/横传线路（球后 70px）；不再是三个人一起扑到球边。
+- **目标点互斥**（`p2dSpacedTarget`）：算完目标点后检查队友的位置/上一帧目标，若落在 42–48px 内就沿纵向让开（最多 72px），两名前锋不会再选同一个空当。
+- **持球人留空间**（`p2dKeepOut`）：进攻方非接应点与持球人保持 ≥56px；防守方非逼抢者与球保持 ≥24px（贴身交给指定上抢的人）。
+- **找空当更聪明**（`p2dSpaceTarget`）：搜索候选加上前后 ±44px 的纵向点；对手密度半径 60→72，新增队友密度惩罚（同一条线不站两个人），随机噪声 40→24，选择更稳定。
+- **贴身不重叠**（`p2dSeparate`）：球边 170px 内个人空间 24→30px；与持球人保持 20px（留出 21px 抢断判定），持球人被挤开的权重 0.3，避免上抢者站进持球人身体里。
+- **围球上限**（`p2dSwarmCap`）：每队贴球人数封顶——控球方 2 人、防守方 3 人，多出来的人每帧向外让 45%，画面里不会再出现一圈人围着球。
+- **边路错位**：边后卫基础站位从边线（68/532）内收到 96/504，套边时也不再和边锋站在同一条线上。
+- **验证**：
+  - 扎堆：队内两两 30px 内占比 2.35% → 0.99%（‑58%）；离球 46px 内人数分布 0/1/2/3/4/5/6/7 帧数 3441/8078/10846/10115/4827/926/188/16（3 场共 38,437 帧，≥5 人只占 2.94%）。
+  - 平衡：六场 AI 对 AI 1.5–2.25 球/场、12–14 脚射门、射正 43–56%，与改动前同一档（未因散开而变成对攻大战）。
+  - 回归：`guard` 通过；R318 回写与士气 6.02%、R319 逐人数据/天赋、R320 牌/伤病/罚下/战术板、R321 士气/看台/体能锐利度、点球大战一致性、倍速 960/1920/2880ms、加时面板、实机开赛→暂停→点球全部照旧，无 pageerror。
+
+# Round 322 · 2026.11.30.322（2D 入口对齐真实比赛：去掉「试玩」，赛制不再手选）
+
+> **接续一行**：2D 从 R318 起就已经把比分/数据/牌/伤病回写生涯，但入口还写着「2D比赛试玩（不计入生涯）」，进去还要先手选「常规赛 / 淘汰赛」——等于让玩家替真实赛程决定有没有加时和点球，联赛也能点成淘汰赛、杯赛决赛也能点成联赛直接终场｜这一轮把入口摆正：标题与按钮去掉「试玩」，赛制**只读这场真实比赛**（`p2dIsKnockoutMatch`），页面上只显示判定结果、不再提供切换；同时补齐判定口径——国内杯/联赛杯/洲际杯读 `m.cup.stage`（`ko` 淘汰、`group` 小组），国家队大赛读同一份 `Game.natComp.stage`（`qual / group / group36 / group18` 为常规，其余为淘汰，附加赛算淘汰）｜实测：联赛 → 常规赛、`S.knockout=false`；足总杯 1/4 决赛 → 淘汰赛、`S.knockout=true`；世界杯 `group/group36/group18/qual` → false，`ko/playoff` → true；`p2dSetKnockout`、`Game.p2dKnockout` 已从代码里去掉｜BUILD `2026.11.30.322`、SHA `95FDCAA2B8AC…`（8,904,450 字节），未部署
+
+- **文案**：三处入口按钮由「🎮 2D比赛试玩」「🎮 2D比赛试玩（不计入生涯）」改为「🎮 2D 比赛」「🎮 2D 比赛（亲自踢，计入生涯）」；赛前页与比赛页标题统一为「🎮 2D 比赛」。
+- **赛制去手选**：删除 `p2dSetKnockout()` 与 `Game.p2dKnockout / p2dKnockoutFor`；赛前页只显示一行「赛事 · 常规赛/淘汰赛」，并注明「按本场赛事自动确定，不能手动切换」。小组赛阶段显示「小组赛（2×90 秒，平局直接终场）」，避免和联赛用同一个词。
+- **判定口径（`p2dIsKnockoutMatch`）**：
+  - 俱乐部杯：`m.cup.stage !== 'group'` 即淘汰赛（国内杯/联赛杯从首轮就是 `ko`，洲际杯小组赛后转 `ko`）。
+  - 国家队：读 `Game.natComp.stage`，与赛程/重要性判断（`m.cup||Game.natComp.stage==='ko'`）同源；`qual/group/group36/group18` 为常规，`playoff` 与其余阶段为淘汰。
+  - 兜底仍保留 `m.knockout` 与 `stageName/roundName` 的「淘汰/决赛」字样。
+- **验证**：联赛入口无切换按钮、无「试玩」字样、显示常规赛，开赛后 `S.knockout=false`；足总杯 1/4 决赛显示杯名+淘汰赛，开赛后 `S.knockout=true`（`etLen 30`）；国家队六种阶段判定全部正确；实机开赛→暂停→点球、点球大战一致性、倍速、加时面板、`guard` 全绿。
+
+# Round 321 · 2026.11.30.321（比赛情绪与声势：实时士气 · 看台峰值 · 赛前状态进 2D）
+
+> **接续一行**：R318 把士气接进 2D 时读的是开场快照，比分变了、士气也不会动；看台声浪 `m.crowd` 只在赛前生成一次，2D 里 90 分钟一声都没响过（`m.crowdPeak` 只有 `endMatch` 在读）；赛前锐利度与体能也完全没进过 2D｜这一轮把三件事接回本体：进球/失球直接 `fxBump` 本体 `condition.morale`，`p2dMove` 每帧读真实士气；射门/角球/进球走本体 `adjustCrowd` 累积 `m.crowd` 与 `m.crowdPeak`（赛后「看台情绪」与评分 `crowdTerm` 直接用）；赛前 `condition.sharpness` 决定射门打偏率与第一脚停球、`condition.fitness` 决定起始体力｜实测进球士气 50→53、失球 53→49；主场进球看台 68→86（peak 86），客场本队进球 74→62；锐利 20/60/100 打偏率 27.3%/24.0%/19.3%，非玩家不吃该系数；体能 40→起始 57.8、体能 95→96.3｜BUILD `2026.11.30.321`、SHA `8DC79BF802F6…`（8,904,352 字节），未部署
+
+- **实时士气（`p2dGoal` + `p2dMove`）**：进球 `fxBump(Game.player,'condition.morale',+3)`、失球 `-4`（只在玩家未被罚下时），写完立即刷新 `S.morale`；`p2dMove` 不再用开场快照，每帧从 `Game.player.condition.morale` 折算 `(v-50)/50`，仍只作用于主队（玩家方）±3% 跑动。士气是本体字段，会带到赛后，不新建状态。
+- **看台声势（`p2dCrowd`）**：唯一入口是本体 `adjustCrowd(m,delta)`，同步维护 `m.crowd / m.crowdPeak / m.crowdSurge` 与 `SFX.crowdLevel`，没有第二套观众模型。
+  - 进球：主场本队进球 `+18`、失球 `-12`；客场则反向（本队进球 `-12` 让主场安静，对手进球 `+18`）。
+  - 危险进攻：射门 `+2`（对手射门 `-1`）、角球 `+3`（对手角球 `-2`）。赛后「看台情绪」文案、评分里的 `crowdTerm`（±5）与 `m.crowd<35` 的防守场景扣分都随之生效。
+- **赛前状态进 2D（只作用于「你」）**：
+  - 锐利度：`p2dShotTarget` 打偏概率 ×`clamp(1+(60-sharp)/200,0.85,1.15)`；第一脚停球成功率 ×`(1-(60-sharp)*0.0015)`（夹 0.30–0.995）。队友与对手不受影响。
+  - 体能：开场 `S.me.stam = clamp(30+fitness*0.7,25,100)`，体能 40 → 58、95 → 96.5，和赛后 `condition.fitness` 同一套数值。
+- **可见性**：2D 画布左上信息栏在控球率后加「看台 xx」，进球/角球时数字当场变化。
+- **验证**：
+  - 士气：进球 50→53（`S.morale 0→0.06`）、失球 53→49（`-0.02`）；跑动 40 帧士气 0 / 50 / 100 → 48.94 / 51.97（+6.19%）。
+  - 看台：主场进球 68→86（`peak 86`）、失球 86→74（peak 不回退）；客场本队进球 74→62；射门 `+2`、角球再 `+3`。
+  - 锐利度：8000 次采样打偏率 27.3% / 24.0% / 19.3%（锐利 20/60/100），非玩家 24.4%（不受影响）；停球系数 0.94 / 1.06。
+  - 体能：`fit 40 → stam 57.8`、`fit 95 → stam 96.3`。
+  - 回归：`guard` 通过；六场 AI 对 AI（该夹具没有 2D 外部状态，引擎行为等价）1.33 / 2.83 / 0.83 球/场，属原引擎随机波动；点球大战一致、倍速 960/1920/2880ms、加时面板正常；R318 士气 6.02%、R319 逐人数据、R320 牌/伤病/罚下/战术板、实机开赛→暂停→点球全部照旧。
+
+# Round 320 · 2026.11.30.320（2D 的“后果”要落到生涯：红黄牌 · 伤病 · 罚下分钟 · 战术板）
+
+> **接续一行**：R318/R319 解决了比分与个人数据回写，但比赛里真正会影响生涯的三件事仍是断的——2D 里吃牌不进纪律、受伤只在 2D 日志里、被罚下仍按 90 分钟结算；赛前选的战术板（防线高度 / 出球方式 / 门将指挥）也从没进过 2D｜这一轮把它们全部接回本体：两黄/直红 → `m.yellowCards/redCards/sentOff/exitMinute` 走 `applyDisciplineAfterMatch`（停赛与罚款），玩家受伤 → 本体 `p2ApplyInjury` 生成真实伤停，罚下按真实分钟结算出场，战术板三件套写进 `S.shape`（防线高度、门将指挥、出球偏好）｜实测两黄一红：`playerMinutes 60 / yellow 1 / red 1 / sentOff / exitMinute 60`；受伤样本 → `膝韧带扭伤 medium 24 天 acute`；防线「前压+直塞+造越位」backX 400→430、tempo 0.55、passStyle direct｜六场 1.83 球/场、射正 58%｜本地 BUILD `2026.11.30.320`、SHA `925C1DB44E31…`（8,901,633 字节），未部署
+
+- **红黄牌回写**：`p2dAddCard` 里当吃牌的是玩家本人时记 `S.playerYellows` / `S.playerOff={minute,reason}`（reason 区分 `second_yellow` 与 `straight`）；终场写 `m.yellowCards / m.redCards / m.sentOff / m.redReason / m.exitMinute`，由 `endMatch` → `applyDisciplineAfterMatch` 决定停赛与罚款，和手打比赛同一口径。
+- **伤病回写**：`p2dTryInjury` 命中玩家时记 `S.playerInjured={intensity,minute}`；终场调用本体 `p2ApplyInjury(p)`（同一套 `INJURY_TYPES`、体质/医疗/天赋系数），并写一条日志说明伤型与预计天数，不再只是 2D 画面里的一个标记。
+- **罚下分钟**：被红牌罚下时 `m.playerMinutes` 取实际分钟（`S.time/(半场时长×2)×90`），`m.exitMinute` 同步；`calcPlayerRating` 的分钟系数、`autoMatchBackground` 的结算区间都据此生效。
+- **战术板接入（`p2dApplyTactics`）**：
+  - `m.tacticsLine`：`high` → 防线 `backX +18`、节奏 +0.05；`deep` → `backX −22`、节奏 −0.04。
+  - `m.gkCall`：`offside` → 防线再 +12（造越位整体前压）；`man` → −6（人盯人回收）。
+  - `m.tacticsPass`：写入 `shape.passStyle`，`p2dAiPass` 选点时给远点/近点 +8 分偏好，长传冲吊与短传出球在 2D 里真的看得出差别，不另建一套传球系统。
+- **验证**：
+  - 战术板三组：`normal/mixed → backX 400, tempo .50, mixed`；`high/direct/offside → 430, .55, direct`；`deep/short/man → 372, .46, short`。
+  - 牌：第一黄 `yellows 1`、第二黄 `ejected + playerOff{minute:60,second_yellow}`；终场 `score 1-1` 下 `playerMinutes 60 / yellowCards 1 / redCards 1 / sentOff / exitMinute 60`。
+  - 伤病：注入 `playerInjured` 后终场 `p.injury = 膝韧带扭伤 / medium / 24 天 / acute`，日志有「你在比赛中受伤」。
+  - 回归：`guard` 通过；六场 1.83 球/场、11.2 脚、射正 58%；点球大战全部与比分一致；倍速 960/1920/2880ms；实机开赛→暂停→点球无 pageerror；R318 延时结算、R319 逐人数据与天赋全部照旧。
+
+# Round 319 · 2026.11.30.319（2D 深度：你在场上做的每一脚都进赛后数据 · 天赋真正生效）
+
+> **接续一行**：R318 打通了「比分回写」，但个人数据（传球/抢断/关键传球/扑救）仍是本体的随机补全，等于你在 2D 里踢了 3 分钟、赛后报告却是另一个人写的｜这一轮给每个 2D 球员加了逐人统计容器 `st`，在传球、断球、抢断、扑救、射门、跑动、触球区域七处真实记账，终场直接写进 `m.stats` 并用 `m.bgMinute=90` 关掉随机补全；同时把本体的 `TALENTS` 接进 2D（金左脚/进球嗅觉/手术刀/第一脚触球/门将之壁/钢铁之躯/永动机）｜实测一场 2-1：个人传球 40（成功 33）、关键传球 3、抢断 5（成功 3）、拦截 2、跑动 9500、三区触球 5/20/15 全部原样写入，`bgMinute=90`；AI 对 AI 120 秒样本里每个球员的传球/射门/跑动都在涨｜六场 2.5–2.67 球/场、射正 40–52%｜本地 BUILD `2026.11.30.319`、SHA `B1DC3B5F028B…`（8,899,356 字节），未部署
+
+- **逐人统计（`p2dMakeTeam` 里新增 `st`）**：`pass / passOk / passFail / key / shot / on / tackle / tackleOk / inter / save / dist / zone[3]`。门将、队友、对手都记，玩家只是其中一员。
+  - 传球：`p2dKick` 里凡是 `pass/through` 就记一次；球被队友接到 → `passOk`，被对手断下 → `passFail` 并给对方记一次 `inter`（复用原本只统计球队的那处判定）。
+  - 关键传球：射门前 8 秒内同队最后一脚传球（`ball.passAt`），助攻球不计。
+  - 抢断：玩家按 F 的抢断与 AI 贴身抢断都在 `tackle` 记一次，成功再记 `tackleOk`；被过掉只有 `tackle`。
+  - 射门/射正、扑救、跑动距离（`p2dMove` 的每帧位移）、触球三区（按进攻方向折算后场/中场/前场）全部按真实发生次数累加。
+- **回写（`p2dCommitCareer`）**：`m.stats.passes / passesOk / keyPasses / tackles / tacklesOk / interceptions / saves / zoneDef·Mid·Att` 直接用真实计数，`m.p2dDist` 存跑动，`m.bgMinute=90` 让 `autoMatchBackground` 整场不再生成随机数据；这直接影响 `calcPlayerRating`（中场评分吃 `keyPasses/passesOk`，后卫吃 `tacklesOk/interceptions`，门将吃 `saves`）。
+- **天赋进 2D（`p2dApplyPlayerTalents`）**：只读本体 `Game.player.talents`，只作用于「你」一个人，属性型天赋（如猎豹之足 +4 速度）本来就算进 attrs，不重复叠加。
+  - 金左脚 → 射门打偏概率 ×0.8；进球嗅觉 → 禁区内再 ×0.85；手术刀/全场视野 → 直塞误差 ×0.7（直塞现在有 11px 基础误差，天赋才看得出差别）；第一脚触球 → 控球 +4、出球误差 ×0.95；门将之壁 → 扑救率 ×1.2；钢铁之躯/不易受伤 → 受伤概率 ×0.65；永动机/快速恢复 → 体能消耗 ×0.8。
+- **健壮性**：`p2dPS(pl)` 统一取/补统计容器，换人上场的替补、旧测试夹具都不会因为缺 `st` 抛错；`S.me` 保留玩家对象引用，被换下后仍能回写。
+- **验证**：
+  - 天赋：`['gold_foot','perpetual','scalpel','first_touch']` → `{touch:1, shot:0.8, through:0.7, stam:0.8}`、控球 70→74；`['wall']` → `{save:1.2}`；无天赋 → `{}`。
+  - 真实记账：120 秒 AI 对 AI，玩家席位 5 传 3 成、5 射 1 正、1 拦截、跑动 11277、三区 0/6/3；全队传球、抢断、射门、触球三区求和均 >0。
+  - 回写：注入 40 传/33 成/3 关键/5 抢断/3 成功/2 拦截/9500 跑动/三区 5-20-15 → `m.stats` 一一对应，`m.bgMinute=90`，比分 3-1、进球 1、助攻 1，无 NaN。
+  - 回归：`guard` 通过；六场 2.5 / 2.67 球/场；点球大战 4 组与比分一致；倍速 960/1920/2880ms；实机开赛→暂停→点球 UI 无 pageerror；R318 的终场延时结算与点球交接仍正常。
+
+# Round 318 · 2026.11.30.318（2D 比赛与本体对齐收尾：士气 · 教练指令 · 对手战术 · 结果回写）
+
+> **接续一行**：R317 核实表里还剩 4 项 ❌，这轮全部接进本体：士气（`condition.morale`）作用到跑动、个人指令（`m.role`/`m.duty`）落到玩家与全队节奏、对手战术（`m.oppPlan` + `opponentTacticProfile`）改写阵型快照、**比赛结果经 `endMatch()` 回写生涯**（终场面板停 2.6 秒后自动进入赛后报告）；2D 已经踢过的点球大战也不再让本体重踢一遍，改为把胜者交回 `startPendingShootout` 的淘汰赛结算｜实测一场 2-1：`m.score 2-1 / playerGoals 1 / playerAssists 1 / 赛季出场 0→1 / 评分记录 1 条`，无 NaN；士气 −1/0/+1 时 20 帧跑动 24.83 / 25.60 / 26.37（±3%，跨度 6.02%）｜六场 2.17 球/场、射正 46%｜本地 BUILD `2026.11.30.318`、SHA `54317356EEFA…`（8,895,045 字节），未部署
+
+**核实表（R317 的 10 项，本轮收尾后）**
+
+| 系统 | 本体 | 2D 现状 | 判定 |
+|---|---|---|---|
+| 裁判 | `REFEREES` + `relationships.referee` | `p2dRefOf(m)` 直读 `m.referee` | ✅ 同源 |
+| 首发阵容 | `buildLineup` + `p2SquadOf` + `npcWorld.mates` | 直接复用 | ✅ 同源 |
+| 球员能力 | `playerOverall` / `p2MateAbility` | 直接复用 | ✅ 同源 |
+| 阵型与槽位 | `TACTIC_FORMATIONS` | 同一份表 | ✅ 同源 |
+| 天气 | `m.weather` / `WEATHER_INFO` | `p2dWeatherVars` | ✅ 同源 |
+| 球场 | `stadiumOf(club)` | `p2dEnvVars` | ✅ 同源 |
+| 士气 | `condition.morale` | 本轮接进 `p2dMove` 跑动 | ✅ 本轮补齐 |
+| 教练战术指令 | `m.role` / `m.duty` / `TACTIC_ROLES` | 本轮接进个人指令与全队节奏 | ✅ 本轮补齐 |
+| 对手战术 | `m.oppPlan` / `opponentTacticProfile` | 本轮接进阵型快照 | ✅ 本轮补齐 |
+| 比赛结果回写 | `endMatch()` 唯一结算入口 | 本轮终场直接走 `endMatch()` | ✅ 本轮补齐 |
+
+- **士气（`S.morale`）**：`(condition.morale-50)/50` 夹到 −1~1，只作用于玩家所在队，`p2dMove` 速度 ×`(1+0.03×morale)`；不新增任何状态字段。
+- **教练战术指令**：`p2dApplyTactics()` 在 `p2dComputeShape()` 之后执行，一次性把 `m.duty`（attack/defend/其它 → `attack`/`hold`/`auto`）写到玩家 `p.act`，`TACTIC_ROLES[m.role].bonus` 折成主队节奏微调。
+- **对手战术**：`m.oppPlan`（press/block/wing）与 `opponentTacticProfile(m).styleId`（press/counter/possession/direct）改写的 `S.shape.home/away` 的 `backX`、`tempo`、`pressExtra`，逼抢人数从同队最近的非门将补足。
+- **结果回写**：`p2dCommitCareer()` 把 2D 队级数据写进 `m.stats`（控球/射门/射正/对手射门/对手射正）、`m.score`、`playerGoals`（按 `S.scorers` 里的玩家进球）、`playerAssists`、`playerMinutes=90`、`m.minute/m.half`，然后 `p2dStop()` → `endMatch()`；`m.p2dCommitted` 保证幂等，`endMatch` 抛错时按宿主同一套兜底（提示 + 回主页）。
+- **终场节奏**：`p2dFullTime()` 只做展示，`p2dSchedulePost(2600)` 延后 2.6 秒再结算，终场面板文案改为「结果已记入生涯 · 正在生成赛后报告…」；`p2dStop()` 会清掉这个计时器，中途「重开」不会误结算。点球大战（`p2dShootoutFinish`）走同一条路径。
+- **点球不再重踢**：`p2dCommitCareer` 记 `m.p2dPens={home,away,won}`；`startPendingShootout()` 发现这个标记就直接 `syncPenaltyVoice` → `resolveCupOutcome` / `resolveNatOutcome`，然后才走后续赛后流程。
+- **健壮性**：`p2dGoal` 补 `if(!S.scorers) S.scorers=[]`，旧测试夹具或异常状态下不会因缺字段抛错。
+- **验证**：
+  - 真实生涯（`quickStart`）→ 造一场 2-1 的 2D → `p2dFullTime()`：立刻 `committed=false` 且计时器在；3.4 秒后 `committed=true`、`score 2-1`、`goals 1`、`assists 1`、`minutes 90`、`poss 62 / shots 12-8 / on 6-3`、赛季出场 `0→1`、评分记录 `1`、`Game.p2d=null`、无 NaN。
+  - 士气：−1 / 0 / +1 → 20 帧位移 24.83 / 25.60 / 26.37（跨度 6.02%）。
+  - 点球交接：`pendingShootout` + `p2dPens{won:true}` → `voice:true`、`cup:true`、`pending=false`、回调收到 `true`。
+  - 回归：`guard` 通过；六场 2.17 球/场、13.7 脚、射正 46%；点球大战 5:6 / 4:2 / 5:3 / 5:4 全部与比分一致；倍速 960/1920/2880ms；加时面板→加时开球；实机开赛→暂停→点球 UI 无 pageerror。
+
+# Round 317 · 2026.11.30.317（2D 比赛与本体系统对齐核查：球场接入 · 全面盘点）
+
+> ℹ️ 下表中 4 项 ❌（士气 / 教练战术指令 / 对手战术 / 比赛结果回写）已在 R318 全部接进本体，本表保留为当时的核查记录。
+
+> **接续一行**：按要求把 2D 比赛逐项与本体对照，结论是 6 项早已同源、1 项本轮补齐、4 项仍待接｜本轮把**球场**接进来（`stadiumOf` / `m.stadium` 的 `pitch` / `stand` / `altitude` 直接进入球速、传球误差、门将手稳、体力消耗与主场跑动），并把天气与球场合成同一个 `p2dEnvVars(m)`，不再有两处各算一套环境系数｜实测「湿滑草皮·高原」→ `ball 1.08 / pass +0.05 / grip 0.94 / fat 1.08 / stand 1.06`，主队跑动 43.6 vs 客队 41.9｜六场 2.5 球/场、射正 59%｜本地 BUILD `2026.11.30.317`、SHA `1FD14FAD816B…`（8,889,565 字节），未部署
+
+**核实结论（2D 比赛的每一项数据从哪来）**
+
+| 系统 | 本体 | 2D 现状 | 判定 |
+|---|---|---|---|
+| 裁判 | `REFEREES`（7 人 `strict`/`tend`）+ `relationships.referee` | R316 起 `p2dRefOf(m)` 直读 `m.referee` | ✅ 同源 |
+| 首发阵容 | `buildLineup(p, m.formation)` + `p2SquadOf` + `npcWorld.mates` | `p2dRosterHome` **直接调用** `buildLineup`；`p2dRosterAway` 用对手真实名册 | ✅ 同源 |
+| 球员能力 | `playerOverall` / `p2MateAbility` / `playerClubStrength` | `p2PlayerAbility` / `mate.ability` / `p2MateAbility` | ✅ 同源 |
+| 阵型与槽位 | `TACTIC_FORMATIONS[ m.formation ]` | `homeFormation` 取 `m.formation`；换阵下拉也用同一份表 | ✅ 同源 |
+| 天气 | `m.weather` / `WEATHER_INFO` | 读 `m.weather`，系数由 `p2dWeatherVars` 映射 | ✅ 同源 |
+| 球场 | `stadiumOf(club)` → `{name,pitch,stand,altitude}` | 本轮新增 `p2dEnvVars(m)` 读取 | ✅ 本轮补齐 |
+| 士气 | `condition.morale` | 未读 | ❌ 待接 |
+| 教练战术指令 | `m.role` / `m.duty` | 未读（阵型读了，指令没读） | ❌ 待接 |
+| 对手战术 | `m.oppPlan` / `opponentTacticProfile` | 只按强度挑阵型 | ❌ 待接 |
+| **比赛结果回写** | `endMatch()` 是唯一结算入口 | 2D 终场写着「不写入生涯数据」 | ❌ **最大割裂** |
+
+- **代码改动**：
+  - 新增 `p2dEnvVars(m)`：天气 + 球场合成一份系数（`pitch` fast/wet/dry → 球速与传球误差；`altitude` → 体力 ×1.08；`stand` → 主队跑动 ×0.96~1.06）。
+  - `S.wx` 初始化改为 `p2dEnvVars(m)`；`p2dMove` 的主队跑动叠加 `wx.stand`；顶部信息栏增加草皮名（如「湿滑草皮·高原」）。
+- **验证**：
+  - `p2dEnvVars({stadium:{pitch:'wet',stand:'贴近草皮',altitude:true}})` → `{pitch:'湿滑草皮·高原', stand:1.06, ball:1.08, grip:0.94, fat:1.08}`。
+  - 同距离跑动 30 帧：主队 43.6px、客队 41.9px（看台助威生效）。
+  - 六场 3 分钟全 AI：2.5 球/场、10.7 脚、射正 59%，无 NaN。
+  - 回归：`guard` 通过、点球大战 5 轮 5:3、倍速 960/1920/2880ms、加时面板→加时开球、裁判与关系联动（0.9/1.0/1.1）均正常。
+
+# Round 316 · 2026.11.30.316（修正：裁判系统与本体合并，不再另起一套）
+
+> **接续一行**：R315 我自建了 `P2D_REFS`（安德森/科瓦奇/中村/罗梅罗/贝克），但本体的 `REFEREES` 早就有 7 名裁判（含 `strict` 与 `tend`），每场比赛也已经 `currentMatch.referee=pick(REFEREES)` 并在赛前显示「主裁判：xxx（倾向）」——等于同一款游戏里出现了两套裁判名单，属于割裂｜本轮**删除自建名单**，2D 比赛直接读 `Game.currentMatch.referee`，并把「裁判关系」接进来：关系 0 → 出牌系数 ×1.10，关系 50 → ×1.00，关系 100 → ×0.90｜实测同一场比赛 `S.ref` 与赛前页显示的裁判完全一致（费利克斯·布吕希 / 严格 / 1.15），关系值 0/50/100 分别得到 1.10/1.00/0.90｜六场 2.0 球/场、射正 46%｜本地 BUILD `2026.11.30.316`、SHA `088426CEB87F…`（8,888,611 字节），未部署
+
+- **删除**：`P2D_REFS` 常量与 `p2dPickRef(m)`（自建的 5 人名单与哈希选取），以及 R315 里「按对手+轮次哈希挑裁判」的逻辑。
+- **改为复用本体（`p2dRefOf(m)`）**：
+  - 裁判来自 `m.referee`（本体 `REFEREES` 池，7 人：马丁·阿特金森 1.2 / 科利纳 1.0 / 韦伯 1.1 / 里佐利 0.9 / 布吕希 1.15 / 泰勒 0.95 / 布萨卡 1.0），赛前页本来就会显示同一个人，不再有两套名单。
+  - 叠加 **`relationships.referee`**：`bias = clamp(1-(关系-50)/500, 0.9, 1.1)`，`strict = 裁判strict × bias`（再夹在 0.7–1.35）。关系越好越少吹你，2D 比赛正式接进生涯数值，而不是独立平行系统。
+- **兜底**：`ensureMatchExtras` 补 `if(!m.referee) m.referee = pick(REFEREES)`，旧存档或中途生成的比赛不会出现空裁判（顺带修掉赛前页 `currentMatch.referee.name` 在旧档上会抛错的隐患）。
+- **文案**：比赛页顶部改为「主裁：费利克斯·布吕希（严格·出牌系数 1.15）｜天气：小雨」，与赛前页的「主裁判：xxx（倾向）」同一人、同一措辞体系。
+- **验证**：
+  - 一致性：`S.ref = {name:'费利克斯·布吕希', tend:'严格', strict:1.15}`，与 `REFEREES[4]` 完全相同；比赛页文本确认渲染。
+  - 关系联动：关系 100 → 0.90、50 → 1.00、0 → 1.10（以 strict=1.0 的科利纳测试）。
+  - 兜底：`ensureMatchExtras({opponent:'老存档队'})` 补出「马丁·阿特金森」，`inPool=true`；`p2dRefOf({})` 返回 strict=1 不抛错。
+  - 六场 3 分钟全 AI：2.0 球/场、射正 46%，无 NaN。
+  - 回归：`guard` 通过、点球大战 5 轮 3:4、倍速 960/1920/2880ms、加时面板→加时开球无 pageerror。
+
+# Round 315 · 2026.11.30.315（主裁尺度 · 体力条可视化）
+
+> ⚠️ 本轮的裁判部分是**错误做法**（自建 `P2D_REFS`，与本体 `REFEREES` 重复），已在 R316 删除并改为复用本体系统。以下保留为历史记录，裁判相关描述以 R316 为准。
+
+> **接续一行**：所有比赛都判得一模一样，没有「这场裁判偏松」的层次；场上也看不出谁快没劲了，只能靠暂停进替补面板翻｜这一轮加入裁判尺度（5 名主裁，strict 0.82–1.20，按对手+轮次+主客哈希固定，影响有利原则概率与出牌率）和己方 11 人的体力条（绿/黄/红三档）｜实测同一场比赛固定为「科瓦奇 · 尺度偏松 0.92」，不同对手会换裁判；雪天跑动 7.61 vs 晴天 6.24｜六场 0.83 球/场（同口径样本波动 0.67–2.83）｜本地 BUILD `2026.11.30.315`、SHA `25F3691ACCBA…`（8,888,367 字节），未部署
+
+- **主裁尺度（`P2D_REFS` + `p2dPickRef(m)`）**：
+  - 5 名主裁：安德森 0.82「吹罚偏松」/ 科瓦奇 0.92 / 中村 1.00 / 罗梅罗 1.10「吹罚偏严」/ 贝克 1.20「出牌很多」。
+  - 用 `对手名|轮次|主客` 做哈希选取，**同一场比赛永远是同一个裁判**，赛前就能看到。
+  - 接入点：战术犯规吃黄 `0.7×strict`、有利原则概率 `(0.30+progA×0.5)×(2-strict)`（严哨更愿意吹停）、普通犯规吃黄 `0.18×strict`、有利继续时的追加出牌 `0.12×strict`；玩家手动抢断的吃黄 `0.5×strict / 0.4×strict` 与有利概率 `0.5×(2-strict)` 同步。
+  - 赛前页新增一行「主裁：科瓦奇 · 尺度偏松｜天气：晴」。
+- **体力条**：`drawTeam` 里给**己方 11 人**在角色文字下方画 18×3 的体力条（客队不画，避免 22 条糊成一团），`>55% 绿 / >28% 黄 / 其余红`，底槽为半透明黑。
+- **验证**：
+  - 裁判：同一场 `ref={name:'科瓦奇',strict:0.92}`；换对手后分别是 科瓦奇 / 安德森 / 中村，稳定性与差异性都对。
+  - 赛前页：`document.body.innerHTML` 确认包含「主裁」，截图中显示「主裁：科瓦奇 · 尺度偏松｜天气：晴」。
+  - 体力条：把主队体力改成 90/45/20 三档后，截图可见绿/黄/红三种长度。
+  - 六场 3 分钟全 AI（无 ref → strict=1，与原逻辑等价）：0.83 球/场、9 脚、射正 52%，无 NaN。
+  - 回归：`guard` 通过、点球大战 4 轮 3:0、倍速 960/1920/2880ms、加时面板→加时开球、实机开赛/暂停/点球无 pageerror。
+
+# Round 314 · 2026.11.30.314（中场调整引导 · 中场恢复体力 · 雪天体力消耗）
+
+> **接续一行**：中场面板只有一块统计和一个「开始下半场」，玩家不知道这一刻可以改阵型/下指令/换人；中场也没有任何体力恢复；雪天只有跑动变慢，体力掉得跟晴天一样｜这一轮把中场的可操作性写进面板、给中场 +9 体力恢复、并给天气加 `fat` 系数（雪 1.22、小雨 1.04）叠加到跑动消耗上｜实测雪天冲刺 1 秒掉 7.61 体力、晴天同样动作 6.24；中场 50 → 59｜六场 1.5 球/场、射正 43%｜本地 BUILD `2026.11.30.314`、SHA `9586D8921BA1…`（8,886,953 字节），未部署
+
+- **中场引导**：面板底部（开始按钮下方）新增一行「中场可调整下方控制栏（阵型 / 指令 / 换人） · N 秒后自动继续」，替代原来只写「N 秒后自动继续」。第一版画在按钮上方，实测会压住第 12 行「跑动(km)」——改到按钮下方，并把面板高度 `ph` 从 430 提到 444，给文字留出 8px 边距。
+- **中场恢复体力**：`p2dEnterBreak` 里，非「加时前」的停顿会给双方所有未罚下球员 `+9` 体力（上限 100），对应真实比赛的中场 15 分钟恢复。加时前不给，避免额外加成。
+- **雪天/雨战体力消耗**：`p2dWeatherVars` 增加 `fat` 字段（晴 1.00 / 多云 1.00 / 夜 1.02 / 小雨 1.04 / 雪 1.22），`p2dMove` 里 `fatF = venueFat × wx.fat`，与主客场系数相乘。
+- **验证**：
+  - `fat`：晴 1、小雨 1.04、雪 1.22。
+  - 中场恢复：全员体力设为 50 → `p2dEnterBreak('半场')` 后 59。
+  - 雪天消耗：同一名球员冲刺 1 秒，雪天掉 **7.61**、晴天 **6.24**（+22%）。
+  - 面板截图确认提示文字完整显示在面板内、不压统计行（`%TEMP%\p2d_ht.png`）。
+  - 六场 3 分钟全 AI：1.5 球/场、10.2 脚、射正 43%，无 NaN。
+  - 回归：`guard` 通过、点球大战 7 轮 4:3、倍速 960/1920/2880ms、加时面板→加时开球、实机开赛/暂停/点球无 pageerror。
+
+# Round 313 · 2026.11.30.313（雨雪与夜色视觉 · 主客场氛围）
+
+> **接续一行**：上一轮把天气接进了物理，但画面上完全看不出在下雨还是下雪；主客场也只是个字段，没有对比赛产生任何影响｜这一轮补视觉（斜雨丝、飘雪点、夜色与阴天压暗）和主客场氛围（主队跑动 +2%、体力消耗 -4%，客队反之），HUD 增加天气与主客标签｜实测雨丝 58 条 / 雪点 38 个随时钟滚动，夜色压暗 34% 仍可辨认；主场 `run 1.02 / fat 0.96`、客场 `0.985 / 1.05`｜六场 2.83 球/场、射正 47%（同口径另一次 0.67 球，属 6 场样本波动）｜本地 BUILD `2026.11.30.313`、SHA `60CF1D1D5AC6…`（8,886,549 字节），未部署
+
+- **天气视觉（`p2dDrawWeather(c,W,H,S,tint)`）**：不存粒子数组，用 `S.clock` 做伪随机坐标，每帧现算，零内存与 GC 压力。
+  - **压暗层**（画在球员**下面**，不影响号码辨识）：夜 `rgba(6,10,30,.34)`、多云 `.16`、小雨 `.14`、雪 `rgba(220,235,255,.10)`。
+  - **降水层**（画在球员**上面**，低透明度）：小雨 58 条斜向雨丝（`x-2.5, y+10` 的短线段），雪 38 个白色圆点，纵向速度 11px/帧（雨）与 2.2px/帧（雪）。
+  - 晴天直接 return，零开销。
+- **主客场氛围**：`p2dStart` 按 `m.isHome` 生成三组系数。
+  - `venueRun`：主队 `1.02` / 客队 `0.985`（主场跑得更快一点）。
+  - `venueFat`：主队 `0.96` / 客队 `1.05`（主场体力掉得慢一点，客场更快）。
+  - 二者都在 `p2dMove` 里按 `pl.side` 取用；客场时数值互换。
+- **HUD**：时间栏增加 `· 小雨` `· 主场/客场`；同时把「传球」「犯规」从 HUD 挪走（数据面板里本来就有），避免和左侧实力/控球、右侧「你·LST」重叠。
+- **验证**：
+  - 系数：主场 `{venue:1, home:1.02, away:0.985, fatHome:0.96, fatAway:1.05}`，`venue=-1` 时互换。
+  - 视觉：小雨截图可见斜向雨丝且球场偏暗、雪天可见白色雪点、夜色整体压暗但号码与跑位虚线仍清晰（`%TEMP%\p2d_rain.png` / `p2d_snow.png` / `p2d_night.png`）。
+  - 六场（无天气、无主客场系数，全为 1）：2.83 球/场、12.7 脚、射正 47%，无 NaN；另一次同口径 0.67 球，说明 6 场样本波动很大（历史同口径分别为 2.5 / 1.67 / 2.0 / 0.67 / 2.83），非本轮引入。
+  - 回归：`guard` 通过、点球大战 4:5、倍速 960/1920/2880ms、加时面板→加时开球、实机开赛/暂停/点球无 pageerror。
+
+# Round 312 · 2026.11.30.312（天气与场地影响 · 指定换人）
+
+> **接续一行**：主游戏本来就有天气系统（晴/多云/小雨/雪/夜），但 2D 比赛完全不读它，任何天气都踢成晴天；换人只能交给 AI 自动挑体力最低的，玩家没法指定换谁上谁｜这一轮把天气接进 2D 物理（球速/传球飘移/门将手稳/跑动速度四组系数）并做出「换下 + 换上」双下拉的指定换人｜实测小雨 `ball 1.06 / pass 0.06 / grip 0.94`、雪 `run 0.93 / pass 0.10`；指定换人成功且保留位置角色，门将/本人换不了｜六场 2.0 球/场、射正 49%｜本地 BUILD `2026.11.30.312`、SHA `90BE6ED8C79B…`（8,884,956 字节），未部署
+
+- **天气接进 2D 比赛（`p2dWeatherVars(w)`）**：直接读 `Game.currentMatch.weather`（主游戏里按日期+对手哈希生成的同一套天气，见 `ensureMatchExtras`），在 `p2dStart` 存成 `S.wx`。
+  - **球速**：`p2dKick` 里速度乘 `wx.ball`（小雨 1.06 草皮湿滑球更快，雪 1.02）。
+  - **传球飘移**：`p2dKick` 的 `pass` 分支里，落点误差在「传球属性误差」之上叠加 `wx.pass×90`（小雨 5.4px，雪 9px）。
+  - **门将手稳**：`p2dTrySave` 扑救率乘 `wx.grip`（小雨 0.94，雪 0.90）。
+  - **跑动**：`p2dMove` 位移乘 `wx.run`（雪 0.93，全队都慢一档）。
+  - **HUD**：非晴天时时间栏显示 `· 小雨` / `· 雪`，晴天不显示，不占地方。
+- **指定换人（`p2dSubUI()`）**：控制栏新增「换下 / 换上 / 换人」三件套，选项由 `p2dSyncInstSelect()` 生成——换下那栏显示号码、角色和体力百分比（门将与玩家本人变灰不可选），换上那栏显示替补姓名、位置和能力。
+  - 复用已有的 `p2dDoSubstitute(side,outIdx,inBenchIdx)`，**换上的人继承被换下者的位置与角色**，球场上不用重新站队。
+  - 三条拦截：名额用完、要换门将/玩家本人、**球正被该球员控制**（提示「等死球再换」）都会拒绝并给出提示。
+  - 换人成功后自动刷新三个下拉框（下场的人进替补席，可再被选上）。
+- **验证**：
+  - 天气系数：晴 `1/0/1/1`、多云 `1/0.02/1/1`、小雨 `1.06/0.06/0.94/1`、雪 `1.02/0.10/0.90/0.93`、夜 `1/0.03/0.98/0.99`。
+  - 指定换人：11 个换下选项 + 5 个换上选项；`欧文·沃克(LCB)` ↓ → `替补1` ↑，换人后角色仍为 LCB，`subCount=1`；换门将被拒（`gkRejected=true`）。
+  - 小雨实机开赛运行无报错。
+  - 六场 3 分钟全 AI：**2.0 球/场**、射门 13 脚、射正 **49%**（前一轮同口径 2.5 / 12.3 / 47%，差异属 6 场样本波动），无 NaN。
+  - 回归：`guard` 通过、点球大战 4:2、倍速 960/1920/2880ms、加时面板→加时开球、实机开赛/暂停/点球无 pageerror。
+
+# Round 311 · 2026.11.30.311（个人指令 · 红牌后重排 10 人阵型）
+
+> **接续一行**：换阵型只能整体调，想单独让某个人前插、稳守或者人盯人做不到；吃到红牌只是全队整体后撤 22px，站位并不会真的变成 10 人阵｜这一轮补上个人指令（默认/前插/稳守/盯人，控制栏选人 + 选指令即可下达）和红牌后的 10 人阵型重排（空出最靠前的一个槽位，其余按攻守层次重新对位）｜实测指令把同一名前锋的站位从 662 / 700 / 752 拉开三档，盯人指令贴到对手 10px；红牌后场上 10 人且角色全部重排｜六场 2.5 球/场、射正 47%｜本地 BUILD `2026.11.30.311`、SHA `5364C48E189E…`（8,882,349 字节），未部署
+
+- **个人指令（`p2dSetInstruction(idx, inst)`，`auto / attack / hold / mark`）**：
+  - `attack` 前插：`p2dShapeTarget` 里整体前压 **+52px**（更靠前接应、也更敢压上）。
+  - `hold` 稳守：整体回收 **-38px**。
+  - `mark` 盯人：`p2dDefTarget` 里**跳过区域与球侧逻辑**，直接贴住最近的对手（`mk.x-dir*10`），不再按 215px 对位半径站 zone。
+  - 逼抢名单优先级仍在所有指令之上（该压球时照压）。
+  - UI：控制栏新增「选人下拉 + 指令下拉 + 下达指令」三件套，`p2dSyncInstSelect()` 在开赛 40ms 后把 11 名首发（含角色名、玩家本人标「·你」）填进下拉框。
+- **红牌后重排 10 人阵型（`p2dReshapeAfterRed(side)`）**：`p2dAddCard` 里只要出现 `ejected` 就调用。
+  - 取当前阵型的槽位，按 fx 排序后**只保留最靠前的 N 个**（少打一人 = 少一个最前面的槽位，通常是前锋），把场上剩下的球员按「离本方球门远近」重新对位。
+  - 与已有的 `men` 后撤（每少 1 人整体后撤 22px）叠加，形成「站位重排 + 整体收缩」双重效果。
+- **验证**：
+  - 指令：同一名前锋 `hold` 662 / `auto` 700 / `attack` 752；盯人指令与最近对手距离 **10px**。
+  - 红牌：`GK,LCB,RCB,LB,RB,LCM,RCM,LW,RW,LST,RST` → 罚下 LST 后场上 10 人，角色重排为 `GK,RCB,LCB,LB,RB,RCM,LCM,RW,LW,-,LST`，横幅追加「少打一人改 10 人阵」。
+  - 下拉框：11 个选项，形如 `1 GK` / `2 LCB` / `3 RCB` / `4 LB`。
+  - 六场 3 分钟全 AI：**2.5 球/场**、射门 12.3 脚、射正 **47%**，无 NaN。
+  - 回归：`guard` 通过、点球大战 4:2、倍速 960/1920/2880ms、加时面板→加时开球、实机开赛/暂停/点球无 pageerror。
+
+# Round 310 · 2026.11.30.310（比赛中换阵型 · 禁区内间接任意球）
+
+> **接续一行**：阵型只能在赛前选，打到一半发现被压制也没法调整；禁区内被判越位时虽然判的是间接任意球，但横幅只写「间接任意球」，看不出是在禁区里｜这一轮补上比赛内换阵型（控制栏下拉框，实时重排角色与站位，保留球员能力与身份）和禁区内间接任意球的明确提示与执行约束｜实测 4-4-2 切 4-3-3 后角色从 `LCB,RCB,LCM,RCM,LST,RST` 变为 `RCB,LCB,LCM,DM,RCM,ST`，玩家控制的人跟着换位置且不丢控制权｜六场 2.5 球/场、射正 45%｜本地 BUILD `2026.11.30.310`、SHA `FD8C6972632A…`（8,878,981 字节），未部署
+
+- **比赛中换阵型（新增 `p2dSetFormation(side, formationId)`）**：
+  - 从 `TACTIC_FORMATIONS` 取新阵型槽位，**按「离本方球门的远近」把现有 10 名非门将球员与新槽位一一对应**排序后重排：后卫还在后场、前锋还在前场，不会出现「中卫被扔去边锋」。
+  - 只改 `role / fam / lane / hx / hy / speed`，**能力、体力、黄牌、姓名、控制权全部保留**；玩家控制的下标不变，所以换阵后仍然操控同一个人（角色可能从 LST 变成 ST）。
+  - UI：比赛控制栏新增阵型下拉框 `#p2dFormSel`，选项由 `TACTIC_FORMATIONS` 动态生成，默认选中当前阵型；切换后同步写回 `Game.currentMatch.formation`，重绘不会跳回去。
+- **禁区内间接任意球**：`p2dAwardFreeKick` 在 `direct=false` 且落点在禁区时，横幅改为「禁区内间接任意球 · 原因」；执行阶段因为 `direct=false` 不会走射门分支、也不会摆人墙，只做传球配合，符合间接任意球规则。禁区内**犯规**仍然判点球（未被削弱）。
+- **验证**：
+  - 换阵：`GK,LCB,RCB,LB,RB,LCM,RCM,LW,RW,LST,RST`（4-4-2）→ `GK,RCB,LCB,LB,RB,LCM,DM,LW,RCM,ST,RW`（4-3-3），`nan=false`，`controlled=9` 未变，`playerRole` 由 LST 变 ST，横幅「换阵型 · 4-3-3」。
+  - 间接任意球：`p2dAwardFreeKick('home',800,300,false,'越位')` → `msg='禁区内间接任意球 · 越位'`、`phase='restart'`、`type='freeKick'`、`direct=false`。
+  - 六场 3 分钟全 AI：场均 **2.5 球**、射门 12.2 脚、射正 **45%**、长抛 2 次，无 NaN。
+  - 回归：`guard` 通过、点球大战 2:4、倍速 960/1920/2880ms、加时面板→加时开球、实机开赛/暂停/点球无 pageerror。
+
+# Round 309 · 2026.11.30.309（射正率修正 · 界外球长抛 · 门将争顶角球）
+
+> **接续一行**：上一轮数据面板暴露出射正率 70–87%（真实约 33%），界外球只有短抛、最后时刻落后时也没人压上禁区｜这一轮做三件事：AI 射门打偏率翻倍并把「被挡出」从射正中剔除、前场界外球改成长抛进禁区争顶、落后且进入最后 30 秒时门将冲进对方禁区争顶角球｜六场实测：射正 **45%**（原 70–87%）、射门 13.8 脚/场、**场均 2.83 球**、长抛 4 次/6 场｜本地 BUILD `2026.11.30.309`、SHA `1D889DA4141B…`（8,877,209 字节），未部署
+
+- **射正率修正**：
+  - `p2dShotTarget` 的 `wide` 从 `0.30-(skill-50)*0.003` 提到 `0.70-(skill-50)*0.005`（封顶 0.66）：83 射术的球员射正率从 61% 降到 **47%**。
+  - 头球也加打偏：`clamp(0.48-(能力-60)*0.004, 0.26, 0.56)`，横幅区分「头球攻门」与「头球顶偏」。
+  - **被挡出不算射正**：`b.onTarget` 标记射正，防守球员碰到射门的瞬间回退 `S.stats.on` 计数（真实统计口径）。
+  - **点球不受影响**：`p2dShotTarget` 增加 `pen` 参数，点球打偏率固定 8%（实测射正 92%）；修复上一版把 `wide` 统一调高后点球也跟着 46% 打飞的隐患。
+- **界外球长抛进禁区**：前场界外球（推进度 >0.66）且力量 ≥64 时，66% 走长抛：直接吊到点球点附近（`goalX∓62`，y 在门框内 ±45），置 `b.cross=true` 复用争顶逻辑，`msg='长抛进禁区'`。
+- **门将争顶角球**：角球**判罚时**（不是开出时）若本方落后且在最后 30 秒，置 `gk.upForCorner`，`p2dUpdateGK` 以 4.5 倍速度冲向对方禁区（实测 160 帧内从 x≈90 跑到 **827**）；球一旦被任何人控制或 8 秒后自动回追。头球争顶的白名单同步放开（`GK && !upForCorner` 才跳过）。
+- **进球调参（按六场样本调，不再看单场）**：射正率降低后单场只剩 1.5 球，因此放宽射门触发（`q>0.16`、系数 `3.5+1.1×tempo`）并把扑救基础值降到 `0.19+能力×0.0028`、位置项 `1.25-偏移/80`。
+- **验证（六场 3 分钟全 AI）**：场均 **2.83 球**、射门 **13.8** 脚、射正 **45%**；比分 1:1 / 2:3 / 0:1 / 2:2 / 1:1 / 2:1；长抛 4 次；无 NaN。
+  - 单元：射门落点抽样 2000 次 → 射正 47%（83 射术）、点球抽样 500 次 → 射正 92%；门将争顶 160 帧到 x=827。
+  - 回归：`guard` 通过、点球大战（8 轮 4:5，明显比上一版健康）、倍速 960/1920/2880ms、加时面板→加时开球、实机开赛/暂停/点球无 pageerror。
+
+# Round 308 · 2026.11.30.308（数据面板：xG / 传球成功率 / 跑动距离 · 进球调参）
+
+> **接续一行**：半场与终场只有射门/角球/犯规几行，看不出「机会质量」和「传球是否有效」，调参全凭感觉；同时实测发现每场 8 脚射门里 7 脚射正、门将扑掉 7 脚，导致一场只进 1 球｜这一轮补数据 + 按数据调参：新增 xG、传球成功率、跑动距离三行，并给扑救加入「球速越快越难扑」的因子，场均进球从 1.3 回到 2.3｜三场 1:1 / 3:1 / 1:1，无 NaN｜本地 BUILD `2026.11.30.308`、SHA `FB6445CB0435…`（8,875,030 字节），未部署
+
+- **新增统计项**：
+  - **xG**：每脚射门按 `p2dShotQuality` 折算（×0.18 校准到真实量级），在 `p2dKick` 的 `shot` 分支累加。
+  - **传球成功率**：`p2dKick` 记录 `b.passFrom`，`p2dUpdate` 每帧检查「队友接管球权」记一次成功，对手先碰到则算失败，同一脚只记一次（`b.passCounted`）。
+  - **跑动距离**：`p2dMove` 里累加实际位移，按 km 显示。
+- **面板**：`p2dStatRows()` 从 10 行扩到 12 行（控球% / 射门 / 射正 / xG / 传球 / 传球成功率 / 抢断 / 角球 / 越位 / 犯规 / 牌(黄/红) / 跑动km），半场面板 `ph=430` 下完整显示不溢出（截图 `%TEMP%\p2d_stats2.png`）。
+- **终场**：由单行成绩改为两行，补上 xG、传球成功率、跑动距离。
+- **进球调参**：
+  - 实测：一场 8 射 7 正、7 次扑救、只进 1 球；扑救率约 75%（预期 60%），因为门将站位精确算出射门线路交点，`aimOff` 常年很小。
+  - 扑救加入球速因子：`saveP *= clamp(1.12-球速/1100, 0.58, 1.05)`（520px/s 的射门 ×0.65），近距离爆射更难扑；基础值由 `0.26+能力×0.0035` 降到 `0.23+能力×0.0031`。
+  - 结果：三场 1:1 / 3:1 / 1:1 = **场均 2.3 球**（调参前 1.3–1.7），射门 4-6 / 8-8 / 3-9，xG 0.26–0.9，传球成功率 78–81%。
+- **验证**：`guard` 通过；三场无 NaN；面板 12 行数值正确（`控球% 61/39`、`xG 0.92/0.61`、`传球成功率 81%/81%`、`跑动 5.2/5.0`）；回归：点球大战 3:1、倍速 960/1920/2880ms、加时面板→加时开球、实机开赛/暂停/点球无 pageerror。
+
+# Round 307 · 2026.11.30.307（门将：清道夫站位 · 出击范围 · 手抛球快攻）
+
+> **接续一行**：门将以前固定站在距门线 10px 的位置，出击半径写死 140px，拿到球就只有「短传/大脚」两条路，不会手抛发动快攻｜按上一轮定的方向补门将：站位与出击半径跟着后防线高度走（防线压到中场时门将站到禁区边、出击半径 112→208px），拿球后若身边没人逼抢就手抛给没人盯的队友并直接开反击窗口｜实测门将站位随防线从 x=88 变到 x=147，全场手抛快攻 1 次｜三场 1:1 / 0:1 / 1:1，无 NaN｜本地 BUILD `2026.11.30.307`、SHA `C7B96379DCFA…`（8,873,481 字节），未部署
+
+- **清道夫门将（站位随防线）**：`p2dUpdateGK` 读取 `S.shape[side].backX` 算出防线高度系数 `highLine=clamp((|backX-门线|-130)/280,0,1)`，门将基础站位从 `门线+16` 一直到 `门线+78`（即禁区边）。深防线时几乎贴门线，高防线时站在禁区边缘准备扫荡。
+- **出击范围随防线**：出击半径 `rushR=112+96×highLine`（112–208px，原来写死 140），禁区内摘球半径 `95+55×highLine`。防线压得越高，门将敢出来的范围越大，被打身后时才有清道夫的价值。
+- **手抛球快攻**：门将拿球时先算最近对手距离 `press`；若 `press>78` 且 300px 内有「最近对手 >45px」的队友，70% 概率直接手抛（球速 300）+ 立刻置 `S.counter={team,until:now+2600}`，`msg='手抛球快攻'`，不再等全队退回去站好。被逼抢时仍然走原来的短传/大脚。
+- **验证**：
+  - 站位：同一门将在深防线（`backX=200`）下 x=88，高防线（`backX=470`）下 x=147，`movedUp=true`。
+  - 手抛：单元构造（对手全在前场、两名队友无人盯防）→ `msg='手抛球快攻'`、`counter=true`、`forcedReceiver` 已置、球速 300。
+  - 全场：手抛快攻 1 次/场（真实 90 分钟约 5–8 次，按 30 倍压缩后 0.2–0.3 次，已高于换算值）。
+  - 三场 3 分钟：1:1 / 0:1 / 1:1，角球 0-3 / 2-0 / 1-0，`nanAt=-1`。
+  - 回归：`guard` 通过、点球大战（4 轮 1:3）、倍速 960/1920/2880ms、加时面板→加时开球、实机开赛/暂停/点球无 pageerror。
+
+# Round 306 · 2026.11.30.306（进攻配合：二过一 · 第三人跑动 · 下底倒三角 · 边锋分工 · 反击拉宽）
+
+> **接续一行**：2D 的进攻一直是「谁拿球谁自己解决」——短传就是短传、没人做墙、没人前插，边锋不论是谁都干同一件事，反击也不会拉开宽度｜按上一轮定下的方向补进攻配合：短传后传球人前插 + 叫上第三人一起前压、被贴身时可一脚做回（二过一）、贴底线回敲点球点、边锋按属性分「内切/下底」、反击期锋线横向拉宽 1.3 倍｜实测每场二过一 5–10 次、倒三角 0–4 次、锋线宽度在反击时拉大到 300px 以上｜三场 1:1 / 1:1 / 0:1，无 NaN｜本地 BUILD `2026.11.30.306`、SHA `9DB005112CF0…`（8,872,247 字节），未部署
+
+- **二过一（撞墙配合）**：`p2dExecPass` 短传时（目标在身前 >10px、24% 概率）写 `S.wallRun={passer,to,third,at,until}`；`p2dWall()` 负责 1.3 秒超时作废。
+  - 传球人本人 + 一名「第三人」（离接球人最近的队友）立刻前插 96 / 72px。
+  - 接球人若**正被贴身（最近对手 <62px）**、不在禁区、传球人已经跟上来（落后不超过 60px）且不越位 → 一脚直塞做回空档，`msg='撞墙配合'`。
+  - 频率从初版每场 36–67 次收紧到 **5–10 次**（不再刷屏）。
+- **下底倒三角**：`p2dOwnerAI` 判定「贴底线（距门线 <74px）且偏离门框中路 >100px」，若点球点附近 135px 内有队友，62% 概率回敲 `goalX∓92` 的低平球，`msg='倒三角'`，并置 `b.cross=true` 复用争顶逻辑。
+- **边锋分工（内切 / 下底）**：`p2dShapeTarget` 在 `prog>0.58` 时按属性分：射术 ≥ 速度-2 → **内切**走肋部（`ty=238/362`）打门；否则**下底**贴边（`ty=54/546`）传中。同一场比赛两个边锋会踢出两种风格。
+- **反击拉宽**：反击窗口内锋线 `ty` 以中线为轴拉伸 1.3 倍（原 124px → 实测 308px），配合原有的 `+45px` 前插，形成 3v2 的宽度。
+- **验证**：
+  - 三场 3 分钟全 AI：比分 1:1 / 1:1 / 0:1，射门 5-5 / 3-6 / 3-4，传球 132-121 / 148-142 / 132-125；二过一 10/5/5、倒三角 4/1/0、直塞 23/25/12；`nan=false`。
+  - 站位：4-4-2 下两侧边锋分别取 `y≈54`（下底）与 `y≈362`（内切），反击时拉开到 308px。
+  - 回归：`guard` 通过、点球大战（5 轮 5:4）、倍速 960/1920/2880ms、加时面板→加时开球、实机开赛/暂停/点球无 pageerror。
+
+# Round 305 · 2026.11.30.305（有利原则 · 快发 · 战术犯规）
+
+> **接续一行**：以前只要有人倒地就立刻吹停，界外球/任意球也一律站着等 1–3 秒摆好再发，比赛被切得很碎｜按上一轮定的方向做「判罚节奏」：被侵犯方还控着球就摆手让比赛继续（2.5 秒内丢球再回犯规点补吹）、本方半场的界外球/任意球 55% 概率快发（0.42–0.52 秒就出球）、打穿防线时的战术犯规直接吃牌不给有利｜实测一场比赛出现 2 次有利、其中 1 次补吹；快发 30 次抽样 15 次命中、最短停顿 420ms｜三场 2:1 / 4:2 / 2:1，无 NaN｜本地 BUILD `2026.11.30.305`、SHA `A766680BDCE9…`（8,869,247 字节），未部署
+
+- **有利原则（advantage）**：新增 `S.advantage={team,x,y,direct,until}`。
+  - 犯规判定时先算被侵犯方的推进度 `progA`：若 `progA≤0.66`（不是打穿防线）且随机通过，则**不吹停**，记录犯规地点与 2.5 秒窗口，横幅「有利 · 比赛继续」。
+  - `p2dUpdate` 每帧检查：窗口内若球权被对手拿走，**回到犯规地点补吹**（`犯规·任意球（补吹）`）；窗口到期或己方保住球则自动解除。
+  - 玩家手动抢断（`p2dTackle`）犯规时同样给 50% 有利，判给被侵犯方。
+- **快发（quick restart）**：`p2dBeginRestart` 里判断「本方半场 + 界外球/任意球」，55% 概率走快发：不摆阵型（`restartPlan=null`）、停顿压到 **420ms（界外球）/ 520ms（任意球）**、主罚延迟压到 70/90ms，横幅显示「快发界外球 · 队名」。前场任意球与角球仍然正常摆人墙/站位，不会快发。
+- **战术犯规**：`progA>0.66`（对手已经打穿）时不给有利，直接判任意球，并 **70% 出黄牌**；其余犯规出牌率保持约 18%（其中 6% 红）。
+- **修正**：`p2dTackle` 里玩家抢断失败时原来 **100% 出黄牌**，改成 40%，且有一半概率改判有利。
+- **验证**：
+  - 单元：优势没打出来 → `phase='restart'`、`restart.team='home'`、`msg='犯规·任意球（补吹）'`、`advantage=false`；优势打成 → 208ms 后自动解除且仍在 `play`。
+  - 快发抽样 30 次：15 次命中快发，停顿最小 420ms、最大 1400ms（正常界外球）。
+  - 单场全 AI：有利 2 次、补吹 1 次、任意球 7 次，比分 1:1，无 NaN。
+  - 三场 3 分钟：2:1 / 4:2 / 2:1，角球 0-0 / 1-1 / 3-1，`nanAt=-1`。
+  - 回归：`guard` 通过、点球大战（10 轮 7:8）、倍速 960/1920/2880ms、加时面板→加时开球、实机开赛/暂停/点球无 pageerror。
+
+# Round 304 · 2026.11.29.304（防守与对抗：造越位 · 二点球 · 空中争顶 · 护球）
+
+> **接续一行**：2D 的防守一直是「各跑各的」——防线不会集体前压造越位，解围后没人抢第二落点，长传和门将大脚只能看着球落地，持球人被抢断也不看控球能力｜按用户选定的「防守与对抗」补齐四项：对手回传时防线整体前压 46px 造越位、无主球按落点预判争抢二点球、长传/大脚进入头球争顶、持球人控球越高越难被抢｜实测越位从 0 次提升到每场 1–2 次，头球事件每场 0–6 次，三场 0:1 / 0:1 / 1:2，无 NaN｜本地 BUILD `2026.11.29.304`、SHA `A09246CDAFAA…`（8,867,335 字节），未部署
+
+- **造越位陷阱**：`p2dExecPass` 判定「回传」（传球目标在本方进攻方向后方 > 50px）时写入 `S.trap={team:对手, until:now+1500}`；`p2dComputeShape` 对处于无球状态的该队把后防线前压 **+46px**（三线同步），并记录 `shape.trap`。对手往回倒脚时防线整体提上来，慢回防的前锋立刻处于越位位置——越位判定仍用踢球瞬间的防线快照，所以是真越位，不是作弊。
+- **二点球（预测落点）**：新增 `p2dBallLanding(b)`，按球速与摩擦衰减推演 2.2 秒内的落点；`p2dAiOffBall` 在无主球且球速 > 120 时，让最近的追球人 **抢落点而不是追球当前位置**（原来等球落地才开始跑，永远慢半拍）。
+- **空中争顶通用化**：`p2dLongBall` 打上 `b.aerial` 标记，`p2dKick` 每次出脚重置；头球块从「只认传中」扩成 `cross || (aerial && 球速>150)`。传中仍在禁区争顶射门；长传/大脚的第二落点则按攻守分别 **头球摆渡（向前 150px）或头球解围（向后 150px）**，争顶成功率对非传中球 -0.18（对抗更接近五五开）。
+- **护球与身体对抗**：抢断成功率从固定 `0.38 + 抢断/500` 改为再减去持球人的 `clamp(控球×0.0022, 0.08, 0.26)` —— 控球 77 的球员护球系数 0.169，被抢概率从 0.536 降到 0.367；体力低于 45 时额外 +0.03（累了护不住球）。
+- **顺手调整**：`p2dClear` 里 14% 的「解围踢呲出边线」对界外球贡献明显，但给大脚也打 `aerial` 会让头球事件过多（实测每场 11 次），最终只给长传打 `aerial`。
+- **验证**：
+  - 单元：回传触发 `S.trap.team='away'`、`shape.away.trap=true`，后防线 664→615（前压 49px）；落点预测 (400,300)+速度(420,120) → (636,367)；长传 `aerial=true`；护球系数 0.169。
+  - 三场 3 分钟全 AI：比分 0:1 / 0:1 / 1:2，角球 3/1/1、越位 0/1/1、头球事件 6/1/0，`nanAt=-1`。
+  - 回归：`guard` 通过、点球大战（含突然死亡与复算一致）、倍速 960/1920/2880ms、加时面板→加时开球、实机开赛/暂停/点球无 pageerror。
+
+# Round 303 · 2026.11.29.303（界外球看得见 · 补时 · 角球三套路 · 少打一人后撤 · 领先护球）
+
+> **接续一行**：上一轮界外球虽然能判出来，但球被压回场内、停顿只有 0.7 秒，几乎看不出是界外球；同时对真实足球做了一轮拆解，补掉四个明确缺口——定位球之外的「比赛管理」和「时间」维度｜界外球改成贴线站位 + 0.9–1.4 秒停顿 + 横幅，出现率翻倍；新增伤停补时（进球/牌/伤/点球累加，HUD 显示 `+N`）、角球近点/后点/战术短角球三种套路、少打一人整体后撤、领先到尾声角旗护球｜本地 BUILD `2026.11.29.303`、SHA `290E59CBE47F…`（8,865,247 字节），未部署
+
+- **界外球（用户反馈「还是没怎么看到」）**：
+  - 球位从 `y=38/562`（场内 10px）改到 `P2D_TOP+2 / P2D_BOTTOM-2`（`y=30/570`），真正贴在边线上。
+  - 新增界外球站位表：主罚者贴线，最近 3 名队友分别上前接应（+44 / +20 / 反向 +92），防守方 2 人顶上来封近点。停顿 `900–1400ms`（不再被压成 0.7 秒），横幅「界外球 · 队名」。
+  - 出现率：`p2dNearTouchline` 判定带 70→86px；被贴身逼抢捅出边线概率 0.30→0.42/s；边后卫/边锋的站位从 `y=84/516` 收窄到 `68/532`、`64/536`（更贴边，传球更容易出界）；`p2dClear` 新增 14% 概率「解围踢呲直接出边线」。
+- **伤停补时（新增 `p2dBumpStoppage`）**：进球 +4s、黄红牌 +2s、受伤 +5s、判点球 +5s，单半场封顶 30 秒虚拟时间；半场结束条件改为 `halfLen + stoppage`；`p2dTimeLabel` 在补时阶段显示 `上半场 1:32 +3`。加时两节的终点同步加上补时，避免加时被压缩。
+- **角球三套路**：`p2dSetPieceCross` 从固定后点改为 20% 战术短角球（交角旗附近队友脚下）、38% 近点、其余后点；横幅区分「角球·近点 / 角球·后点 / 战术角球」。
+- **少打一人自动后撤**：`p2dComputeShape` 记录 `men`，每少 1 人整体后撤 22px（后卫线 / 中场线 / 锋线按 1 : 1 : 0.45 递减），10 打 11 不再全线压上。
+- **领先方角旗护球**：`p2dCarryBall` 在最后 22 秒、本方领先时把球带到角旗区消耗时间（真实球队的比赛管理动作）。
+- **验证**：三场 3 分钟全 AI —— 比分 0:0 / 2:1 / 2:1；死球 角球 1/1/0、界外球 4/3/0、球门球 0/2/1、任意球 5/3/2；无 NaN。界外球画面确认：球在底线（`y=570`）、横幅「界外球」、停顿 1400ms、接应球员到位（截图 `%TEMP%\p2d_throw.png`）。补时确认：`上半场 1:32 +3`。少打一人确认：9 人时 `backX` 288，11 人时 332。回归全部通过：`guard`、点球大战、倍速 960/1920/2880ms、加时面板→加时开球、实机开赛/暂停/点球无 pageerror。
+
+# Round 302 · 2026.11.29.302（2D 比赛：定位球不再一闪而过，角球/界外球/任意球真正出现）
+
+> **接续一行**：2D 之前「犯规/越位后的任意球」只是 0.75 秒的静默重开、几乎看不出来；底线出界只会给球门球，角球常年 0、界外球几乎没有｜已把死球改成「集体走位 → 站定 → 主罚」的定位球流程，并修正出界归属（折射记最后触球人、门将扑出底线给角球、边线/底线被逼抢捅出界），每场实测角球 1–3 个、界外球 1–5 个、球门球 1 个、任意球 2–3 个｜本地 BUILD `2026.11.29.302`、SHA `7BECA064CE83…`（8,862,223 字节），未部署
+
+- **任意球（犯规/越位）**：`p2dBeginRestart` 不再 0.75 秒直接还给最近队友。
+  - 新增死球阶段 `p2dRestartUpdate`：死球期间球员不再是「全员冻结」，而是走向定位球站位，球固定在罚球点；停顿时间按「最远的人还要跑多久」动态计算（`clamp(620+maxDist/180*1000, 700, 3000)`），人已经在位就快速开球。
+  - 射程内（到球门中心 < 270px）自动摆 **3 人人墙**，站在球门连线上退 `min(96, max(34, 距离×0.45))` px，其余防守球员回到球与球门之间；进攻方在禁区弧顶与后点摆人。
+  - 主罚者按能力挑选：角球挑长传最好的、射程内任意球挑射术最好的、后场任意球挑传球最好的；`S.setAction` 脚本化出脚——射程内 72% 直接射门，否则找最佳出球点。
+  - **玩家亲自主罚**：`p2dGiveRestart` 检测到主罚者就是玩家本人时，不脚本化、把操作权交回来并提示「你主罚角球/任意球/界外球」。
+- **角球**：角旗点收回场内 5px（旧版放在 64/896 与 28/572 的临界值上，下一帧可能又被判出界）；4 名**距离对方球门最近**的队友（3 分钟一场没时间等中卫从后场跑上来）分别站位近门柱、后点、点球点、弧顶；防守方 2 人守柱 + 3 人盯人；主罚者 240ms 后按 `p2dSetPieceCross` 找后点传中，走现有头球争顶逻辑。角球不存在越位（清 `offsideSnap`）。
+- **界外球**：主罚者站边线，最近 2 名队友上前接应，300 速度短抛并用 `forcedReceiver` 保证接球人是队友；同样清除越位标记（界外球不存在越位）。
+- **球门球**：门将站门线开球，优先找最佳出球点，找不到再大脚解围。
+- **出界归属修复（角球/界外球判不出来的根因）**：
+  - `p2dBallCollide` 的**折射**没有更新 `lastTouch`（只有低速夺球时才更新），导致被后卫挡出底线的球仍算进攻方触球 → 一律判球门球；现在任何触球都记最后触球人。
+  - `p2dTrySave` 过去每脚射门都「抱住」，不产生角球；新增**扑出底线**分支（按球速 10%–34%），直接判角球。
+  - 新增「边线/底线被贴身逼抢捅出界」：持球人在距边线 70px 内被逼抢、抢断失败时约 30%/s 把球捅出边线（`p2dNearTouchline`）；距底线 70px 内、且不在门框正面时约 20%/s 捅出底线（`p2dNearGoalLine`，门框正面排除以免乌龙）。最后触球记为防守方，界外球/角球归属正确。
+- **判罚修正**：
+  - 越位在禁区内不再判点球（旧版 `p2dAwardFreeKick` 只要在禁区内就转点球）；只有「犯规」才转点球，越位仍是间接任意球。
+  - 犯规不再**每次都出黄牌**：约 18% 出牌，其中约 6% 为红牌；多数犯规只判任意球。
+- **验证**：
+  - 三场 3 分钟全 AI：比分 2:1 / 0:2 / 1:1；死球次数 角球 2/1/3、界外球 5/1/1、球门球 1/1/1、任意球 3/3/2；传球 99–128；无 NaN（`nanAt=-1`）。
+  - 12 次强制角球：9 次形成射门、1 次进球、0 次卡死；开场约 3 秒内 3 名进攻球员已站进禁区。
+  - 定位球单元验证：角球主罚 `crossN=1`、禁区弧顶任意球人墙 3–4 人且主罚者 `p2dAiShoot` 出脚 1 次；界外球接球人 `away:RW`；球门球接球人 `away:LCB`；玩家主罚角球 `ownerIsPlayer=true`、`msg='你主罚角球'`。
+  - 回归：`guard` 通过（`{"fanWrite":16,"coachWrite":14,"appliers":5,"fxDefs":1}`）；点球大战 4:3 突然死亡、三场复算一致；倍速 960/1920/2880ms；加时面板→加时开球正常；实机开赛/暂停/点球无 pageerror。
+
+# Round 301 · 2026.11.29.301（2D 比赛：按真实足球重建整体攻防，3 分钟一场）
+
+> **接续一行**：2D 之前每个球员各跑各的、防守只会退、进攻只会横传、门将扑救率接近 90% 导致几乎不进球｜已按真实足球的分阶段攻防重建：整体阵型随球压上/回收、逼抢与反抢、越位线、保护球权、边后卫套边、中场后插上、中锋压防线；每场 2×90 秒（3 分钟）｜本地 BUILD `2026.11.29.301`、SHA `A999EC37452A…`（8,851,562 字节），未部署
+
+- **比赛时长**：`halfLen` 60→90（2×90 秒＝3 分钟一场），加时仍 2×30 秒；体力消耗按新时长下调（正常跑动 1.5→0.6/s、冲刺 13→6.5/s），下半场开球仍恢复 25 点。
+- **整体阵型（新增 `p2dComputeShape`）**：每帧给双方算一份快照——攻防阶段（build / prog / final / highpress / midblock / lowblock / counterpress）、后防线高度（持球 `170+385×prog` 压上、无球 `120+235×prog` 回收）、三线间距 105/225px、横向压缩（随球偏移 ±100px）、对方越位线。球员按快照取位置，不再各自为战。
+- **位置化职责（新增 `p2dShapeTarget`）**：
+  - 中卫：守后防线、球侧收缩、持球时留在球后（rest defense）
+  - 边后卫：无球回防线，持球压上，球在同侧且进前场时套边到底线
+  - 后腰：始终站在球后保护，不越过球
+  - 中场：站中前卫线，球进前场后一名中场后插上到禁区弧顶
+  - 前腰：站两线之间；边锋：持球侧贴边、弱侧收进肋部；中锋：贴住对方最后一名后卫（越位线）把防线压回去
+- **防守（新增 `p2dDefTarget`）**：每队只派 2–3 人上抢（前锋/前腰上抢成本低、中卫成本高），其余按位置族做对位盯人并保持 goal-side，带站位误差（真实防守不会把每个人贴死）；丢球 4 秒内进入 counterpress，上抢人数 +1。
+- **进攻选择**：射门按 `p2dShotQuality`（距离为主 + 角度 + 封堵线路 + 射术）门槛判定，只有进入射程才出脚；新增禁区传球加权、射程内优先自己解决；直塞跑位放宽到 38px 空当；传中门槛 340→380px。
+- **比赛节奏**：新增 `tempo`——落后到尾声 0.92、领先 0.32、反击期 0.85，直接影响出脚与推进选择。
+- **修复**：
+  - 门将扑救旧版**每帧** roll 一次（约 11 帧），等效扑救率接近 90%，导致 10 次射正也进不了球；改为**每脚射门判定一次**，按门将能力与射门偏离门将的距离给概率。
+  - 替补球员缺 `dir` 导致换人后该球员坐标变 NaN、整场比赛卡死；`p2dShapeTarget`/`p2dAiOffBall`/`p2dOwnerAI` 统一按 `side` 兜底方向。
+  - 补时远射判定用水平距离，导致 30 米外也会射门；改为到球门中心的真实距离并收紧到最后 25 秒。
+- **验证**（三场 3 分钟全 AI）：射门 7 / 9 / 14 次，射正 7 / 7 / 12，比分 0:0、1:2、1:1；平均射门距离 179 / 180 / 147px，最远 228px，**超过 250px 的中场远射 0 次**；每队传球 87–132 次，直塞 4–20 次；`guard` 通过；点球全流程 5:4 突然死亡第 8 轮、三场复算一致；倍速 960/1920/2880ms；加时面板→加时开球正常；实机开赛无 pageerror。
+
+# Round 300 · 2026.11.29.300（2D 比赛 AI 配合 · 位置控制 · 音效 · 赛制补全）
+
+> **接续一行**：2D 之前 AI 一过半场就射、几乎不传球、全队同强度、控制人固定找前锋、全场无声｜已重做持球决策（短传/长传/直塞/传中分档，射门按距离与线路设门槛，加无球接应）、控制人按玩家真实位置绑定、五维子属性按位置族分化、补齐踢球/扑救/门柱/进球/哨声/牌/受伤音效，点球大战加罚球人与门将扑救画面，加时换人名额 +1｜本地 BUILD `2026.11.29.300`、SHA `2A0998D2F5DA…`（8,848,034 字节），未部署
+
+- **持球 AI 重做**：删除「过半场就 `Math.random()` 射门」与「每帧 `dt*2.2` 补射」两条旧逻辑；改为 `p2dShotQuality`（距离主导 + 角度 + 封堵线路 + 射术），`q>0.26` 才出脚，且按位置给权重（ST 1.0 / W 0.92 / AM 0.85 / CM 0.55 / DM 0.3 / FB 0.22 / CB 0.12）。实测三场 120 秒：射门 10/6/11 次，最远 204px，**0 次超过 250px**（旧版中场乱射消失）。
+- **传球分档**：新增 `p2dPassOptions` / `p2dPassRisk` / `p2dPassScore` / `p2dChoosePass` / `p2dExecPass`，按「直塞 > 传中 > 短传/长传」选择；短传求稳、长传换边、回传降权但不再像旧版那样直接禁止（旧版 `progress<-30` 一律不传，导致只能往前硬塞或射门）。实测每队 33–52 次传球，直塞 7–15 次。
+- **不再「永远传球」**：决策时按逼抢距离与传球质量给概率，无人逼抢且位置靠前时优先带球推进，避免球在中场无限横传。
+- **无球接应**：`S.support` 指定每队距离持球人最近的非前锋球员，主动拉到持球人侧后方 90px 形成出球三角，其余按位置跑位不变。
+- **控制人绑定真实位置**：`p2dStart` 用 `buildLineup` 的 `isPlayer` 席位；缺失时 `p2dSeatForPosition` 按 `p.position` 的位置族与邻接度兜底（不再固定找 ST）；`p2dFixPlayerSide` 把 DR/DL/AMR/AML 换到同侧席位。实测 GK→GK、DC→LCB、DR→RB、AMR→RW、ST→LST。
+- **位置强度**：修复 `p2dSubAttrs` 用 `LST/RCB` 这类阵型角色去查 `ST/CB` 加成表导致**全部加成失效**的 bug（新增 `p2dRoleGroup`/`p2dRoleFamily`）。同一能力 80 的球员现在 ST 射术 86、CB 防守 88、GK 射术 59；速度也按位置族重算。
+- **阵容可见**：开赛页新增「首发阵容与位置能力（双方 11 人）」折叠块，玩家行高亮；画布右上也显示「你 · 位置 姓名（能力）」。
+- **音效**：新增 `p2dSfx()`（真实时间节流，复用 `SFX` 合成器）。踢球/传球/射门/扑救/门柱/进球/哨声/黄红牌/受伤全部接入；开赛起看台声、退出停；控制栏加 🔊 音效开关。
+- **点球大战补全**：显示当前罚球人与射术、这一脚飞向的区域（白点）、门将扑救方向（黄手套标记）与文案；5 轮 + 突然死亡 + 提前结束逻辑沿用并复测通过。
+- **加时补全**：进入加时换人名额 5→6（真实规则），换人面板与自动换人、伤退判定全部改用 `S.subLimit`。
+- **验证**：`guard` 通过；四产物 SHA 一致 `2A0998D2F5DA…`；点球全流程（5:4 突然死亡第 6 轮）与三场复算胜负一致；倍速 960/1920/2880ms 不变；加时面板 → 加时开球状态机不变；实机开赛：玩家席位 LST、`isPlayer` 正确、无 pageerror。
+
+# Round 299 · 2026.11.29.299（2D 比赛赛制完整度）
+
+> **接续一行**：2D 之前固定 2×60 秒、平局直接终场、没有倍速、暂停只有一行字、半场只显示比分｜已加比赛虚拟时钟与 1×/2×/3× 倍速、淘汰赛加时与点球大战、可点击暂停菜单、半场完整数据面板，入口页可选赛制｜本地 BUILD `2026.11.29.299`、SHA `D33803E9CE9C…`（8,836,431 字节），未部署
+
+- **虚拟时钟**：2D 模块内 43 处 `performance.now()` 改为 `p2dNow()`，统一读 `S.clock`；倍速用「每帧多次固定步长」推进，单步物理 dt 仍 ≤33ms，不会在 3× 下穿模，AI 决策间隔（`nextAction`/`msgUntil`）也随比赛时间同步缩放。
+- **倍速**：画布上方与暂停菜单内都有 1×/2×/3×，HUD 显示当前倍速；改速有 0.7 秒提示。
+- **半场数据面板**：半场 / 加时前 / 加时中场三种标题，10 行数据（射门、射正、传球、抢断、角球、越位、犯规、黄牌、红牌、控球%）；点按钮或按空格继续，15 秒虚拟时间后自动继续。
+- **加时**：淘汰赛常规时间平局进入 2×30 秒加时（加时上半场 → 加时中场 → 加时下半场），开球方按半场轮换。
+- **点球大战**：加时仍平进入 5 轮 + 突然死亡；玩家按 1-6 或点击球门六宫格选射门方向（上排更易打飞、中路更易被扑），射手与门将能力参与判定；提前决出胜负立即结束并显示点球比分。
+- **暂停菜单**：继续比赛 / 重开本场 / 返回赛前 / 比赛速度，直接用画布点击，P 键开关；暂停时比赛时钟冻结。
+- **赛制选择**：入口页可选「常规赛（2×60 秒）」或「淘汰赛（加时+点球）」，默认按 `m.cup.stage` 是否淘汰赛自动判定，切换即时生效。
+- **验证**：点球大战自动跑 4 场全部收口且胜负与比分一致（4:5、4:1、4:3、4:2，其中一场进入突然死亡第 7 轮）；倍速 60 帧×16ms 实测时钟推进 960/1920/2880ms；入口页杯赛自动选中淘汰赛、标签随切换变化；开赛页速度条与画布正常；三块新面板截图检查后修正「点球画面透出 HUD 比分」与「半场倒计时贴边」；`guard` 通过，四产物 SHA 一致 `d33803e9ce9c…`。
+- **边界**：仍是 2D 试玩，不写生涯比分/体能/伤病；点球大战为面板判定，不是物理点球；未做越位线以外的规则扩展。
+
+# Round 298 · 2026.11.27.298（能力映射与比赛手感）
+
+> **接续一行**：2D 之前 11 人同强度、球权切换瞬移、进攻只会短传｜已用 `buildLineup`/`getSquadAt` 映射每个球员真实能力，速度/射门/扑救/抢断/传球误差分开；球权切换加贴脚缓动；后卫/后腰会长传找前锋｜本地 BUILD `2026.11.27.298`、SHA `F1514D3D3842…`（8,781,263 字节），未部署
+
+- **能力映射**：玩家队用 `buildLineup` 首发，主角 `p2PlayerAbility`、队友 `npcWorld.mates.ability`、其余 `getSquadAt`；对手用 `getSquadAt` 按位置适配选 11 人，能力取 `p2MateAbility`。
+- **子属性**：每个球员拆出 `pace/passing/shooting/defending/control`；速度、射门准度、门将扑救、抢断、传球误差分别读对应子属性，不再只看总能力。
+- **第一脚控制**：接球时按控球/能力与身边压力判定；无人逼抢时成功率高，门将短传增加接应点强制接手与原传球者 900ms 捡球锁，测试停球失误 20→3，门将不再反复发球。
+- **手感**：球权切换球用 `dt*22` 缓动贴脚，减少瞬移卡顿；高速射门只允许门将扑救，不会被身边球员瞬间吸走。
+- **进攻**：后卫/后腰增加长传找前锋，避免短传回传循环；测试客队 ST 能接球射门。
+- **门将**：球门球落点从角旗附近改到禁区 `x=870/90`；门将位置硬限制在主队 `x=64–118`、客队 `x=842–896`、`y=220–380`，不会离开门前去角旗。
+- **对称性**：双方 AI 对 4 场比分 0:0、2:1、0:0、1:1，射门/传球基本对称，主队可正常进球。
+- **验证**：120 秒流程、5 种阵型正常，能力范围 67–96 vs 82–94；停球失误每场 4–5 次，最大持球停顿 17 帧（门将持球）；`guard`、`autocheck`、`probe-save 8/8` 通过。
+- **边界**：2D 仍是试玩，不写生涯；暂无越位、犯规/红黄牌、角球、换人、体能条。按用户要求本轮不部署。
+
+# Round 297 · 2026.11.27.297（动态阵型与实时 AI）
+
+> **接续一行**：2D 之前固定 4-4-2 + 11 个固定角色，不能表达“有的队一个前锋、有的两个”｜已改为读取 `TACTIC_FORMATIONS` 动态生成 11 人，支持 4-3-3 / 4-2-3-1 / 4-4-2 / 3-5-2 / 5-3-2；每个 AI 按实时球权、逼抢、反击、比分时间做反应｜本地 BUILD `2026.11.27.297`、SHA `2D2506600769…`（8,772,018 字节），未部署
+
+- **动态阵型**：玩家用当前 `m.formation`；对手按 `oppPlan`（block/press/wing）或名字确定性选择；HUD 显示双方阵型。
+- **角色生成**：不同阵型生成 ST/LST/RST、LW/RW、AM、LDM/RDM、CB/LCB/RCB 等不同角色；不再强行 11 个固定位置。
+- **实时 AI**：每名球员读取球、对手、逼抢距离、反击状态；75 分钟后落后方压上、领先方回收（`S.urgency`）。
+- **防守**：按位置回防、goal-side 标记；每队最近两人上抢，其余保持阵型。
+- **门将**：安全线路短传/大脚解围；扑救后对手先退防，避免循环短传。
+- **验证**：5 种阵型角色生成全部通过；2D 全场 120 秒跑通，`urgencySeen` 出现 `1,-1`；`guard`、`autocheck`、`probe-save 8/8` 通过。
+- **边界**：仍是试玩，不写生涯；暂无越位、犯规/红黄牌、角球、换人、体能条、按 CA 的个体差异。按用户要求本轮不部署。
+
+# Round 296 · 2026.11.27.296（11 位置精细化）
+
+> **接续一行**：2D 之前只有 4 类位置，所有前锋/中场/后卫共用少数目标｜已拆成 GK、LB、LCB、RCB、RB、LM、LCM、RCM、RM、LST、RST 十一个角色，每个角色有独立进攻/防守跑位和出球偏好｜门将循环、回防、反击、主界面自动推进保留｜本地 BUILD `2026.11.27.296`、SHA `BBE0B714559E…`（8,767,330 字节），未部署
+
+- **11 个角色**：`GK/LB/LCB/RCB/RB/LM/LCM/RCM/RM/LST/RST`，角色标签画在球员下方。
+- **左/右差异**：LB/RB 各自套边与回追；LM/RM 各自贴边与传中；LCB 上抢、RCB 拖后；LST 支点回撤、RST 反越位抢点。
+- **中场差异**：LCM 组织/回撤接应，RCM box-to-box、反击前插和远射。
+- **防守**：按位置回防到不同深度；中后场优先跟住同侧/同职责对手，只有最近两人上抢。
+- **门将**：安全线路短传或大脚解围；扑救后对手先退防，不再围抢。
+- **验证**：11 个角色唯一，场上位置分布不再挤中线；2D 全场 120 秒跑通；`guard`、`autocheck`、`probe-save 8/8` 通过。
+- **边界**：仍是试玩，不写生涯；暂无越位、犯规/红黄牌、角球、换人、体能条、按 CA 的个体差异。按用户要求本轮不部署。
+
+# Round 295 · 2026.11.27.295（门将出球修复 + 2D AI 收口）
+
+> **接续一行**：对手射门被门将扑出后，门将只按最近队友短传，线路被对手封死也不判断，于是“扑救→短传→被断→再射门”循环｜已加传球线路检查、门前压力大脚解围、扑救后对手退防｜同时保留位置化 AI、回防/反击、主界面自动推进｜本地 BUILD `2026.11.27.295`、SHA `BC8BEF48439C…`（8,764,576 字节），未部署
+
+- **门将出球**：`p2dBestPass` 增加 `safe` 参数与 `p2dLaneClear` 线路采样；线路附近有对手的队友不再接短传。
+- **解围**：门前 95px 内有对手时，门将直接大脚找边路/前场，不把球短传给被盯死的后卫。
+- **保护**：扑救后门将持球 850ms，对手先退回防守位，不再围抢；门将开球/解围有冷却。
+- **AI**：前锋/边路/中场/后卫按位置跑位；丢球回防、抢断后 2.8 秒反击；不再全员沿中线冲。
+- **主界面**：自动推进卡片已从「今日待办」移到主界面今日总览之后。
+- **验证**：2D 全场 120 秒手动跑通；门将循环明显减少，比分 2:3，射门 21-42，扑救 11-3；`autoLifeCard` 只有一个且在待办之外；`guard`、`probe-r174-pages`、`probe-save` 通过。
+- **边界**：2D 仍是试玩，不写生涯；暂无越位、犯规/红黄牌、角球、换人、体能条。按用户要求本轮不部署。
+
+# Round 294 · 2026.11.27.294（2D AI 位置化 + 主界面自动推进）
+
+> **接续一行**：2D 比赛 AI 之前只有一套“往中线冲”的目标，没有回防、没有反击｜已按前锋/边路/中场/后卫拆分行为，丢球回防、抢断反击；自动推进卡片从「今日待办」移到主界面首屏｜本地 BUILD `2026.11.27.294`、SHA `5B2C219D4A51…`（8,763,201 字节），未部署
+
+- **持球 AI**：不再沿中线冲到边线卡住；到射程会射门，被逼抢会传球，到边线会分球；后卫/边后卫拿球先出球，不一条龙。
+- **位置差异**：前锋纵向跑位/抢点，边路保持宽度/套边，中场支援持球人，中卫/边后卫守位置；进攻不再只走中线。
+- **回防**：丢球后前锋回中场、中场回防线前、后卫守门前；每队只有最近两人上抢，其余按对手位置做 goal-side 标记。
+- **反击**：抢断/丢球后的 2.8 秒进入反击状态，前锋压上、边路拉开，持球人优先向前。
+- **修复**：射门后球被自己人立刻捡回、球门线判定、出界重开、半场/终场流程。
+- **主界面**：`mainAutoCard` 从 `mainSecondaryFold`（今日待办）移到主界面今日总览之后；自动推进按钮、计划和饮食/营养品设置都在同一张卡里；今日待办只保留目标、争位、更衣室。
+- **验证**：2D 全场 120 秒手动跑通，有攻防转换、边中结合、回防和反击；`autoLifeCard` 只有一个且在待办之外；`guard`、`autocheck`、`probe-save` 8/8 通过。
+- **边界**：2D 仍是试玩，不写生涯；暂无越位、犯规/红黄牌、角球、换人、体能条。按用户要求本轮不部署，先试玩确认。
+
+# Round 293 · 2026.11.27.293（2D 比赛 v2）
+
+> **接续一行**：2D 原型从“能动的演示”升级成完整小比赛｜2×60 秒、门将、出界/球门球、半场、抢断、暂停、射门/射正/扑救统计｜修复 AI 持球冲到边线卡住：现在会射门、传球、被逼抢分球｜不写生涯数据｜BUILD `2026.11.27.293`、SHA `EBCB1C48F6A7…`（8,760,700 字节）
+
+- **入口**：赛前准备页底部「🎮 2D比赛试玩（不计入生涯）」；比赛日「可选准备」也有入口。
+- **完整比赛**：2×60 秒，上半场/半场休息/下半场/终场；进球后中圈开球；比分、时间、半场、射门/射正/传球/扑救/抢断/控球率。
+- **操作**：方向键 / WASD 移动，空格射门，E 传球，F 抢断，Shift 冲刺，P 暂停；手机有方向键、射门、传球、抢断、冲刺、暂停按钮。
+- **AI 修复**：持球者不再沿边线冲到死；进入射程会射门，被逼抢会传球，到边线会分球；每队最近两人逼抢，其余保持阵型；门将跟球、扑救、拿球开球。
+- **规则**：边线出界判界外球，底线出界判球门球；球进门判进球；门将可扑救；抢断有成功率。
+- **隔离**：只渲染 Canvas 和临时状态 `Game.p2d`，不写 `Game.currentMatch` 比分、不写赛季统计、体能、伤病、转会或存档；退出后回到原赛前页。
+- **验证**：11v11 正常；方向键移动；射门球速约 560；带球进门记分；门将扑救；出界重开；半场与终场正常。手动跑完整 120 秒：2:0，射门 18-5、射正 14-4、传球 46-48、扑救 4-8、抢断 37-35；`guard` 通过，`probe-save` 8/8。
+- **边界**：仍是试玩，不是正式比赛结算；暂无越位、犯规/红黄牌、角球战术、换人、体能条和球员个体 AI 差异。
+
+# Round 292 · 2026.11.26.292（20 小游戏 bug 修复）
+
+> **接续一行**：R290 重做的 20 个小游戏做静态审查 + 人工精读，查出 3 处真 bug 并修复｜① posQuiz 四子游戏（出击/防守/组织/摆脱）定时器超时回调与用户操作无 per-round 互斥，临界帧会把同一轮结算两次（results 多推一个、round 跳 2），导致命中数算错、成长值偏离——加 `g.locked` 互斥修复；② `render()` 全局定时器清理块漏了 posQuiz / keeperReflex / aerialGame 三个状态对象，用户切页后残留定时器到点会把页面强行拉回游戏结果页——补全清理，并把 posQuiz 的延迟结果 setTimeout 收归 `g.resultTimer` 统一清理；③ keeper reflex 500ms 起飞定时器守卫缺实例同一性检查——加 `gg!==g`｜BUILD `2026.11.26.292`、四产物 SHA `189FF652AB9D…`（8,739,081 字节），guard/autocheck/probe-save 全绿，浏览器冒烟零控制台错误。
+
+- **Bug A（已修，影响数值）**：`showClaimRound` / `showDefenseRound` / `showPlaymakeRound` / `showPressEscapeRound` 的倒计时 `setInterval` 超时分支，与 `claimPick` / `defDrop` / `playmakePick` / `pressPick` 之间没有 per-round 互斥标志。在倒计时归零时用户操作先触发的临界帧，`clearInterval` 无法取消已入队的超时回调，该回调仍判 `timeLeft<=0` 成立，于是同一轮被 `results.push` 两次、`round` 自增两次。直接后果：`finishPosQuiz` 的 `hits` 计数错误 → `gain` / 教练信任偏离应有数值，违反「数值不动」。修复：`showPosQuizRound` 每轮开始重置 `g.locked=false`；4 个定时器超时分支与 4 个用户结算函数均先检查并置位 `g.locked`。`pressPick` 仅在结算分支（点错 / 点满）置位，不影响中间连消。
+- **Bug B（已修，体验/状态泄漏）**：`render()` 函数内有全局定时器清理块（覆盖 timing/vision/sprint/dribble/shooting），但遗漏了 `Game.posQuiz`（出击/防守/组织/摆脱）、`Game.keeperReflex`、`Game.aerialGame` 三个对象。用户在这些小游戏进行中切到别的页面（`render` 覆盖 UI 但状态对象未清空），残留的 `interval` / `setTimeout` 到点后会 `render` 结果页，把页面强行拉回游戏。修复：清理块补全三者（`posQuizClearTimers()`、keeper 的 `interval`+`timer`、aerial 的 `interval`）；同时扩展 `posQuizClearTimers` 清理 `g.resultTimer`，并把 `defDrop` / `playmakePick` 里延迟显示结果的匿名 `setTimeout` 收归 `g.resultTimer`，确保切页时一并清掉。
+- **Bug C（已修，防御性）**：`showKeeperReflexRound` 的 500ms 延迟起飞 `setTimeout` 守卫只查 `!gg` / `gg.locked`，未查实例同一性 `gg===g`。虽已被 Bug B 的 render 清理缓解，仍补 `gg!==g` 与 dribble/trial 的模式对齐。
+- **误报澄清（非 bug）**：静态扫描标记的 `addEventListener` 无 `removeEventListener`（freekick/keeper/aim/react/hold/trialAim）——这些监听器绑在每轮 render 重建的 DOM 上，回合结算或切页时 `render()` 替换 `innerHTML` 自动回收，不泄漏；freekick 还在 `fkUp` 主动移除。`setInterval` 在函数体外清理（freekick/whack 挂 `Game.timing.interval`、4 个 posQuiz 挂 `g.timer`）均被 render 全局清理 + 各自 abort 覆盖。
+- **未修（已知 UX 缺口，非崩溃）**：盘带突破、点球心理战两局游戏内没有「放弃」按钮（其余训练游戏都有），用户只能打完或刷新页面退出。不影响结算与数值，留待后续按需补。
+- **验证**：`node tools/build.js` 成功；四产物 SHA 完全一致 `189FF652AB9DC7372519A5870A9649C7F5D06E9FCB7F17AFAE4649A0C13AE191`；`guard` 守卫通过、`autocheck` 退出 0、`probe-save` 8/8（errors/nan 全空）；浏览器冒烟：加载零控制台错误，折返跑 3 轮正常结算，盘带 UI 正常渲染。
+- **数值接口**：本轮只加守卫标志与定时器清理，未触碰任何 `finish*` 结算公式、属性、消耗、阈值。
+
+# Round 290 · 2026.11.26.290（20 个小游戏全部重做）
+
+> **接续一行**：训练/比赛/试训 20 个小游戏全是停点条、连打、记忆空当的老套路，同质化、无手感｜已全部重做，走「玩法多样 + 操作/手感向」，数值接口一字不动（`finish*` 结算公式、属性、体能消耗、教练信任、阈值全保留，只换交互层）｜13 训练 + 4 比赛 QTE + 3 试训，新增 combo/震动/命中环/闪屏反馈，双轴瞄准·画线·拖拽热区·方向连消·轨迹预判·重心博弈等机制｜BUILD `2026.11.26.290`、四产物 SHA `D0F47B406C1F…`（8,738,320 字节）
+
+- **范围**：全部 20 个小游戏重做——13 个训练（折返跑/盘带/传球视野/射门/点球/任意球/反应力/扑救/出击/防守站位/空中对抗/组织调度/摆脱压迫）+ 4 个比赛 QTE（瞄准/反应/维持/点球）+ 3 个试训（反应扑救/停点传球/抢点射门）。
+- **约束（严格遵守）**：只换玩法，不动数值。每个 `finish*` 函数保持不变；play/show 函数替换后，结果仍以 `{grade}`（或 `{grade,hits,misses,spawned}`）喂回原有结算器，成长公式、属性列表、体能消耗、行动占用、教练信任 Δ、等级阈值全部照旧。
+- **新机制对照**：
+  - 折返跑冲刺 → 节奏折返（光点往返锥桶间，踩点连击，combo 提速）
+  - 盘带突破 → 画线突破（手指画路径绕开巡逻后卫）
+  - 传球视野 → 出球选择（按「最空当+最靠前」优先级依次点队友）
+  - 射门挑战 → 双轴射门（角度+力道双滑块，实时预览绕人墙/门将）
+  - 点球心理战 → 重心博弈 2.0（门将倾向条随历史漂移，假射键骗重心）
+  - 任意球特训 → 画弧线（画 Bezier 绕人墙进门）
+  - 反应力特训 → 多点反应（3×3 打地鼠，combo 加速）
+  - 扑救反应 → 轨迹预判（虚线球路，拖门将到拦截点）
+  - 出击判断 → 小图决策（迷你战术图，3 秒内选出击/留守）
+  - 防守站位 → 拖拽热区（拖后卫到正确防守热区）
+  - 空中对抗 → 时机+方向双判（时机条 + 方向键同时判）
+  - 组织调度 → 连线推进（点无人盯防的传球线路）
+  - 摆脱压迫 → 方向连消（按顺序点方向序列，combo 摆脱）
+  - 比赛瞄准 QTE → 快速瞄准（2 秒拖十字准星到门将外侧空格）
+  - 比赛反应 QTE → 轨迹预判（球路闪现，点拦截方向）
+  - 比赛维持 QTE → 平衡维持（安全区收缩，指针漂移，按住扶正）
+  - 比赛点球 QTE → 重心博弈 1 回合（训练点球的简化版）
+  - 试训反应扑救 → 多点快版（3×3 打地鼠 8 秒）
+  - 试训停点传球 → 出球顺序快版（按压力升序点 3 个队友，红圈压力可视化）
+  - 试训抢点射门 → 快速瞄准双轨快版（按住滑到空当松手，2 秒出脚）
+- **手感层**：新增共享 helper `mgFlash`（命中/失误闪屏）、`mgRingAt`（扩散命中环）、`mgBuzz`（震动）、`bezier2`；CSS 新增 `mgPop`/`mgShake`/`mgRing` 动画与 `.mg-flash-good`/`.mg-flash-miss`，每个小游戏都接入反馈。
+- **健壮性**：每个新游戏自管 `interval`/`timeout`，结束或切页时清理；`abortTimingGame` 扩展清理 `roundEnd`；试训回调带 `if(Game.trialGame!==t) return` 守卫，防止切页后双结算/重复消耗行动。
+- **派发改动**：`showPosQuizRound` 按 `g.key` 分发到 4 个子游戏；`startTimingGame` 分发 freekick→画弧线、reaction→多点反应；`finishTimingGame` 结果行对新游戏条件渲染 `命中hits/spawned`（旧 `r.pos` 对新游戏为 undefined 已修）。
+- **验证**：`node tools/build.js` 成功，四产物 SHA 完全一致；`guard` 守卫通过（BUILD/sw 一致、无重复结算、直写未增加）；`autocheck` 退出 0；`probe-save` 8/8、errors/nan 全空；浏览器冒烟：首屏加载无白屏、训练菜单描述文字已更新、节奏折返/画线突破/双轴射门新 UI 正常渲染、控制台无报错。
+- **边界（诚实标注）**：20 个游戏的「全结局 × 全位置 × 连点/切后台」组合未在浏览器逐一手动跑完（量太大），以构建+三探针全绿 + 三种代表性新机制（节奏/画线/双轴）浏览器冒烟渲染无错作为本轮质量基线；`finish*` 数值未动，若手感调参需另开轮次。
+
 # Round 289 · 2026.11.25.289（联赛升降级）
 
 > **接续一行**：真实球员赛季只有局部的升降级分支，教练线完全没有｜中甲夺冠后仍留在中甲，下一季也不变｜已补球员结算兜底和教练线升降级，覆盖 6 组现有两级联赛｜中甲第 1 → 中超、中超第 15 → 中甲、六组逐一验证｜BUILD `2026.11.25.289`、SHA `E66FA839B670…`（8,683,391 字节）

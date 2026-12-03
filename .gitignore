@@ -29,3 +29,5 @@ Thumbs.db
 # Local admin credential
 后台密码.txt
 后台密码*.txt
+
+.env*

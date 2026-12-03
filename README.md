@@ -86,11 +86,28 @@ node tools/probe-data.js
 node tools/probe-save.js
 ```
 
+## 文档导航
+
+- 更新日志：[CHANGELOG.md](CHANGELOG.md)
+- 最近一轮收束：[绿茵生涯_发布收束_R193.md](绿茵生涯_发布收束_R193.md)（含"还差什么"清单）
+- 数值与存档审计：[绿茵生涯_数值与存档审计_R192.md](绿茵生涯_数值与存档审计_R192.md)
+- 13 轮排期方案：[绿茵生涯_后续轮次方案_R181起_五板块.md](绿茵生涯_后续轮次方案_R181起_五板块.md)
+- 玩法介绍：[绿茵生涯_玩法介绍.md](绿茵生涯_玩法介绍.md)
+
 ## 说明
 
 - 游戏中的球员、俱乐部、赛事均为虚构或经艺术化处理，与真实球队、联赛、球员无隶属关系。
 - 本项目仅用于学习与娱乐，不提供任何形式的赌博或付费抽卡内容。
 - 存档保存在浏览器 `localStorage`，清除站点数据会同时清除存档。
+
+## 第三方开源资产
+
+本作参考并重写了 **Open Football**（Apache-2.0）的球员估值、比赛评分与体能规范；
+估值年龄因子按本作经济量级缩放，评分规则做了字段兼容化裁剪。
+
+赛程回归测试使用 openfootball 的 CC0 单赛季样本（只在 `tools/fixtures/`，不进入发布版）；
+部分薄弱国家的姓名池参考了 `sigpwned/popular-names-by-country-dataset`（CC0-1.0）。
+完整来源、作者、许可与修改声明见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
 
 ## License
 
