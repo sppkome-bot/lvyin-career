@@ -1,10 +1,12 @@
 // 绿茵生涯 PWA 壳缓存：导航请求走网络优先，保证更新能及时生效；静态资源缓存优先
 // BUILD 必须与 绿茵生涯.html 的 BUILD_ID 一致（tools/guard.js 发布前比对）
-const BUILD = '2026.12.03.366';
+const BUILD = '2026.12.04.368';
 const CACHE = 'lvyin-pwa-' + BUILD;
 // 缓存白名单：只缓存游戏壳本身。backup/、tools/out/ 等目录永远不会进来。
-// ./ 已覆盖站点根，不再重复缓存 ./index.html（同一份 7MB 页面存两遍没有意义）。
-const ASSETS = ['./', './manifest.webmanifest', './icon.svg'];
+// R367：不再把 './'（9MB 页面）放进预缓存。导航请求本身会把页面写进缓存；
+// 首次安装时再 fetch 一遍等于白下载一份，慢网下安装也会拖很久。
+// 预缓存只保留很小的清单与图标。
+const ASSETS = ['./manifest.webmanifest', './icon.svg'];
 const ROOT = new URL('./', self.location.href);
 const ALLOW = ASSETS.map(function (a) { return new URL(a, self.location.href).href; });
 function cacheable(url) { return ALLOW.indexOf(url.href) >= 0; }

@@ -1,3 +1,46 @@
+# Round 368 · 2026.12.04.368（战术室“操作未完成”根因修复：SW 更新 Promise 未捕获 + 两处旧档空值；扩展 fuzz 22/22 + 旧档迁移 3 组）
+
+> **需求**：从生涯点进战术室仍显示“操作未完成”并退回主界面。本轮复现并定位到真正根因：页面 `reg.update()` 返回的 Promise 拒绝没人接，慢网/断网时以 `unhandledrejection` 形式冒泡，被全局 recover 当成操作失败——弹“操作未完成”并强制 `showMain()`；玩家点战术室的时刻恰好撞上后台 SW 更新超时，看上去就像战术室崩了。另修两处旧档空值导致的战术室崩溃｜BUILD `2026.12.04.368`、SHA `f566495a8e2b592ebeed738e29fd994bd2ef59087fd61ed6ab4ecb6e1f75668f`（9,132,603 字节），未部署
+
+- **FR-1 · SW 更新失败不再打断操作（主因）**（AC：迁移探针 preLog 无“操作未完成”）：
+  - 根因：`navigator.serviceWorker.register('./sw.js').then(function(reg){ try{ reg.update(); }catch(e){} })`。`reg.update()` 返回 Promise，同步 try/catch 接不住异步拒绝；该拒绝无人处理 → `window.onunhandledrejection` → `recover()` → `Game.log` 写“⚠️ 操作未完成：Failed to update a ServiceWorker for scope…” + danger toast + `showMain()`。
+  - 复现：把 363/364/366 构建放在 `/backup/<build>/` 下打开（SW scope 非法）或模拟慢网，新构建首屏就会记录该错误；日志与玩家描述完全一致。
+  - 修复：给 `reg.update()` 的 Promise 补 `.catch(function(){})`；全局 `recover()` 增加窄判定——错误信息含 `ServiceWorker` 时只写一条“后台缓存更新失败（已忽略）”日志，不弹 toast、不 `showMain()`。
+  - 验证：旧档 364/366 → 368 加载后，新页面 `preLog` 不再出现“操作未完成”；禁用缓存、全新 profile 下 SW ready/controller 正常、首访文档请求仍为 1 次。
+- **FR-2 · 两处旧档空值兜底**（AC：扩展 fuzz 22/22）：
+  - `p2RefreshNpcWorld` 读 `p.stats.club` 未判 `p.stats` 本身，极旧/损坏存档 `stats=null` 时在 `showTacticsRoom → p2Ensure` 抛 `Cannot read properties of null (reading 'club')`；改为 `p.stats&&p.stats.club&&…`。
+  - `ensureTacticBook` 只校验 `history` 是数组，数组内若含 null（历史坏档），战术室渲染 `e.date` 抛 `Cannot read properties of null (reading 'date')`；改为每次 ensure 过滤非对象项。
+- **验证矩阵**：扩展战术室 fuzz 22/22（新增 GK/DC/DM/W/CF 位置、stats=null、stats.club 名称异常、转会归档、自由身全空、教练 null、careerPeople 坏、currentMatch 残留、tacticBook.history 含 null、save→load 往返）；R365 旧 fuzz 14/14；统计 7/7、性能 6/6（360 帧/6s）、荣誉 11/11、R364 2D 16/16；guard 7/7、acorn 0 新错；本地首屏 698ms、3Mbps 早点击闸门 2.1s。
+- **旧档迁移**：363/364/365/366 存档 → 368 读档并进入战术室均渲染成功、0 异常；迁移后 `Game.log` 不再出现“操作未完成”。
+- **工程/交付**：BUILD 367→368（`r368_t1_fix.js` + `r368_build_bump.js`，根 `sw.js` BUILD 同步）；备份 `backup/2026.12.04.368/`（9 文件哈希一致）。
+- **已知限制**：① 该修复同时消除了“后台缓存更新失败把玩家踢回主界面”的整类问题；若仍有其他业务异常，toast 会继续显示真实错误信息，可据 `lvyin_crash` 定位。② 本次未部署，线上仍是 366（已验证线上 BUILD 366），需要重新部署后才会带上 R365–R368 的全部修复。
+- **回归资产**：`tools/r368_t1_fix.js`、`r368_build_bump.js`、`r368_backup.js`；探针 `tools/_r368_fuzz_probe.js` + `_r368_fuzz_page.js`（22 项）、`tools/_r368_migrate_probe.js`（旧档→新构建迁移）、`_r367_boot_probe.js`、`_r367_gate_probe.js`、`_r367_sw_probe.js`。
+
+# Round 367 · 2026.12.04.367（首次加载提速：大块数据后置 + SW 去重复下载，3Mbps 首屏 9.53s→5.39s；统计 7/7 + 性能 6/6 + 荣誉 11/11 + 战术室 14/14 + 2D 回归 16/16）
+
+> **需求**：第一次进入游戏特别慢，一直显示“加载中”，优化首次加载性能。本轮定位到首页 3.5MB 压缩传输里约 1.9MB 是内嵌 base64 场景板与队徽图集，且它们和 2.6MB 球员库都排在主脚本前/主脚本内，浏览器必须下载到主脚本结尾才能撤掉骨架屏；同时 Service Worker 首次安装又把整页（约 3.5MB）重复下载一遍。改为构建时把大块数据后置、入口加就绪闸门、SW 不再预缓存整页｜BUILD `2026.12.04.367`、SHA `36d2f954a8f13a40c7e9973554a1c16782fb1c38adbb2cb7ea4423ca2d5279c6`（9,131,900 字节），未部署
+
+- **FR-1 · 首屏瘦身（大块数据后置）**（AC：3Mbps 首屏 −43%）：
+  - 诊断：线上首页压缩后 3,485,273 字节，其中场景板 `PLATE_SRC`（407KB 源文本）与队徽图集 `BADGE_ATLAS.img`（877KB data URI）是 base64、几乎不可再压缩；球员库 2.65MB 源文本压缩后约 0.59MB。三块都在主脚本之前/之中，主脚本是文档最后一个大块，骨架屏撤掉必须等它下载并解析完。
+  - 构建（`tools/build.js`）把三块从主脚本中抽出，按「场景板 → 球员库 → 队徽图集」追加到 `</body>` 前；仍是同一个 `index.html`（单文件不变，file:// 直开也正常），主脚本先执行、主菜单先出现，剩余数据在后台继续下载。
+  - 实测（本地静态服务 + gzip、CDP 禁用缓存、全新 profile、3Mbps 限速）：主菜单可用 9,532ms → **5,390ms（−43%）**；不限速本地 701ms。原版必须先收完 3.49MB 才能进菜单，新版在约 1.4MB 处就进菜单。
+- **FR-2 · 球员库未就绪的入口闸门**（AC：早点击 0 错误）：
+  - 新增 `window.__r367DbReady`（源码直开时 `!!window.PLAYER_DB` 为 true；构建产物为 false，库脚本末尾 `r367DbFlush()` 置 true）与 `r367DbGate/r367DbFlush` 队列。
+  - `quickStart` / `showNewGameSetup` / `continueLatest` / `loadFromSlot` 在库未就绪时排队并提示“正在准备球员数据”，就绪后自动执行；`resumeAfterReload` 同样排队，避免刷新恢复时用空库渲染。
+  - `getCanonMap` / `squadYearIndex` 增加空库保护，早渲染返回空值且不污染缓存。
+  - 探针：主菜单出现时（dbReady=false）立刻点击快速开局 → 入队（queue 1→2）→ 库到达自动执行，2,135ms 内创建球员、0 页面错误。
+- **FR-3 · 图片占位与原地水合**（AC：菜单首帧无破图）：
+  - `artBanner` 在场景板未到时输出同结构渐变占位 `<div class="plate-img plate-ph" data-plate="…">`，后置脚本到达后把占位原位替换为真实 `<img>`，不重绘整屏。
+  - 队徽图集到达后重建 `clubBadgeCss`，并把已经渲染的 `.club-badge.fb` 首字母兜底就地升级为 `.club-badge.sp` 图集队徽。
+  - 后置脚本同步修正 `window.__lvBoot.atlas/players` 诊断值；启动时不再误报“徽章图集未注入”（存在 `__metaGz` 即视为构建已注入）。
+- **FR-4 · Service Worker 去重复下载**（AC：首访文档请求 1 次）：
+  - `install` 预缓存从 `['./', manifest, icon]` 改为 `[manifest, icon]`：首次访问页面本身已由浏览器下载，install 再 `cache:'reload'` 拉一遍整页等于白下 3.5MB；导航成功后仍由 navigate 处理器把页面写入根缓存。
+  - 探针（全新 profile）：首访 `index.html` 文档请求 **1 次**（原 2 次），SW ready/controller=true，缓存内仅有 manifest/icon；断网重载可正常从缓存/HTTP 缓存进入主菜单。
+  - 骨架屏文案由“约 7.5 MB”改为“约 3.5 MB（压缩传输）”。
+- **工程/交付**：BUILD 366→367（`r367_build_bump.js`；源 `BUILD_ID` 与根 `sw.js` BUILD 同步）；guard 7/7（fanWrite16/coachWrite14/appliers5 未变）；acorn blocks=7 errors=0；探针：统计 7/7、性能 6/6、荣誉 11/11、战术室 fuzz 14/14、R364 2D 回归 16/16；备份 `backup/2026.12.04.367/`（9 文件哈希一致）。
+- **已知限制**：① 去掉 install 整页预缓存后，若首次访问后从未再次在线打开，SW 尚未缓存页面，断网不能进入（原实现靠这次重复下载换离线首开；联网导航一次后即恢复离线能力）。② 慢网下主菜单先出现，场景板/队徽/球员库会在 1–3 秒内补齐；库未就绪时点开始会短暂排队提示。③ 线上压缩级别由 Vercel 决定（约 3.5MB）；本机 brotli q11 为 2.82MB，后续若支持预压缩可再省约 20%。
+- **回归资产**：`tools/r367_t1_defer.js`（源侧占位/闸门/守卫）、`r367_t2_atlas_diag.js`（图集诊断）、`r367_build_bump.js`；探针 `tools/_r367_boot_probe.js`（分阶段首屏计时 + 水合状态）、`tools/_r367_gate_probe.js`（早点击闸门）、`tools/_r367_sw_probe.js`（首访请求数 + 断网重载）。
+
 # Round 366 · 2026.12.03.366（2D 进球回传总数据 + 2D 卡顿优化 + 真实奖杯照片，统计 7/7 + 性能 6/6 + 荣誉 11/11 + 战术室 14/14 + 2D 回归 16/16）
 
 > **需求**：① 奖杯图尽量用真实图片，重点奖项必须真实；② 2D 比赛进球后总数据仍显示 0 球；③ 2D 比赛仍有卡顿。本轮修复手打/2D 比赛赛季与生涯进球助攻漏记，优化 2D 渲染与比赛页背景合成，并让奖杯图在联网时从 Wikimedia Commons 检索真实奖杯照片（离线回退内置图）｜BUILD `2026.12.03.366`、SHA `1c4d0a5878c43cb9e34697da238ee3aeb1a23dd9553b8bbc98dabb410a6b56e2`（9,127,855 字节），未部署

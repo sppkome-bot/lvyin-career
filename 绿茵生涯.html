@@ -1294,7 +1294,9 @@ body.has-dock.update-banner-on{padding-bottom:calc(176px + env(safe-area-inset-b
   window.addEventListener('load',function(){
     navigator.serviceWorker.register('./sw.js').then(function(reg){
       // 主动查一次更新：不依赖浏览器下一次导航时的自动检查
-      try{ reg.update(); }catch(e){/*静默:浏览器*/}
+      // R368：update() 返回 Promise，同步 try/catch 接不住异步拒绝；断网/慢网时它变成
+      // unhandledrejection，被全局 recover 当成“操作未完成”并强制回主界面
+      try{ var __swUp=reg.update(); if(__swUp&&__swUp.catch) __swUp.catch(function(){}); }catch(e){/*静默:浏览器*/}
     }).catch(function(e){
       if(/[?&]dev=1(?:&|$)/.test(location.search||'')){ try{ console.warn('SW register failed',e); }catch(_){/*静默:日志*/} }
     });
@@ -1320,7 +1322,7 @@ body.has-dock.update-banner-on{padding-bottom:calc(176px + env(safe-area-inset-b
     <p class="bs-tag">从青训到传奇，写下属于你的足球人生</p>
     <div class="bs-bar"><i id="bootSplashBar"></i></div>
     <p class="bs-msg" id="bootSplashMsg">正在加载比赛引擎…</p>
-    <p class="bs-hint" id="bootSplashHint">首次打开需要下载约 7.5 MB 的游戏本体，之后会从缓存秒开。</p>
+    <p class="bs-hint" id="bootSplashHint">首次打开需要下载约 3.5 MB 的游戏本体（压缩传输），之后会从缓存秒开。</p>
   </div>
 </div>
 <script>
@@ -1386,8 +1388,26 @@ const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 const randFloat = (min, max) => Math.random() * (max - min) + min;
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
+// ===================== R367 首屏：球员库后置的入口闸门 =====================
+// 构建产物把 2.6MB 球员库挪到主脚本之后，主菜单先出现；
+// 数据未就绪时，开始/读档入口先排队，数据库脚本执行完调用 r367DbFlush() 统一放行。
+window.__r367DbReady = !!window.PLAYER_DB;
+window.__r367DbQueue = [];
+function r367DbGate(fn){
+  if(window.__r367DbReady){ try{ fn(); }catch(e){ try{ if(typeof diagSoft==='function') diagSoft('DB_GATE',e); }catch(_){/*静默:日志*/} } return true; }
+  try{ window.__r367DbQueue.push(fn); }catch(e){/*静默:内存*/}
+  try{ if(typeof showToast==='function') showToast('正在准备球员数据，请稍候…','info',1800); }catch(e){/*静默:界面*/}
+  return false;
+}
+function r367DbFlush(){
+  window.__r367DbReady=true;
+  try{ if(window.__lvBoot) window.__lvBoot.players=(window.PLAYER_DB&&window.PLAYER_DB.length)||0; }catch(e){/*静默:日志*/}
+  const q=window.__r367DbQueue||[]; window.__r367DbQueue=[];
+  q.forEach(function(f){ try{ f(); }catch(e){ try{ if(typeof diagSoft==='function') diagSoft('DB_FLUSH',e); }catch(_){/*静默:日志*/} } });
+}
+
 // ===================== 版本号（每次发版必改；sw.js 的 BUILD 必须与本值一致） =====================
-const BUILD_ID = '2026.12.03.366';
+const BUILD_ID = '2026.12.04.368';
 // 措施四：开发期横幅（仅 ?dev=1）
 if(typeof location!=='undefined' && /[?&]dev=1(?:&|$)/.test(location.search||'')){
   try{ console.log('%c[BUILD]','color:#0af',BUILD_ID); }catch(e){/*静默:日志*/}
@@ -4128,6 +4148,7 @@ function seasonYear(){ return (Game.season&&Game.season.year)||Game.date.year; }
 let __canonCache=null;
 // 同名球员可能有旧记录/填充记录，转会区间只认职业生涯最长的那条主记录，避免张冠李戴
 function getCanonMap(){
+  if(!window.PLAYER_DB) return {};
   if(__canonCache && __canonCache.len===window.PLAYER_DB.length) return __canonCache.map;
   const m={};
   window.PLAYER_DB.forEach(pl=>{
@@ -4183,6 +4204,7 @@ function playerClubAt(name,row,year){
 let __squadYearIdx={};
 let __squadYearOrder=[];
 function squadYearIndex(year){
+  if(!window.PLAYER_DB) return {};
   const y=year||currentYear();
   const hit=__squadYearIdx[y];
   if(hit) return hit;
@@ -6909,6 +6931,7 @@ function resumePendingScene(){
   return false;
 }
 function loadFromSlot(slot){
+  if(!window.__r367DbReady) return r367DbGate(function(){ loadFromSlot(slot); });
   let raw=null;
   try{ raw=localStorage.getItem(saveKey(slot)); }catch(e){/*静默:存储*/}
   let ok=loadGame(slot), recoveredFrom=null;
@@ -6956,6 +6979,7 @@ function loadFromSlot(slot){
 }
 // 主菜单一键继续：直接读最近一次写入的存档（手动槽或自动存档）
 function continueLatest(){
+  if(!window.__r367DbReady) return r367DbGate(continueLatest);
   const s=latestSaveSlot();
   if(!s){ showToast('没有可用存档','warning'); return; }
   loadFromSlot(s);
@@ -7182,6 +7206,7 @@ function startCreation(){
 const QUICK_START_NAMES=['李昊','王锐','陈锋','刘毅','张晨','赵鹏','周航','孙野','吴迪','郑凯','林越','高翔'];
 const QUICK_BACKGROUNDS=['普通家庭','体育世家','移民家庭','富商家庭'];
 function quickStart(){
+  if(!window.__r367DbReady) return r367DbGate(quickStart);
   // 快速开局是全新生涯：不继承上一代家族加成
   Game.offspringFrom=null;
   startCreation();
@@ -8925,6 +8950,7 @@ const DIFFICULTY_MODES={
 };
 function difficultyMode(){ return DIFFICULTY_MODES[Game.difficulty]||DIFFICULTY_MODES.standard; }
 function showNewGameSetup(mode){
+  if(!window.__r367DbReady) return r367DbGate(function(){ showNewGameSetup(mode); });
   Game.screen='menu';
   const cards=Object.keys(DIFFICULTY_MODES).map(function(k){
     const m=DIFFICULTY_MODES[k];
@@ -10473,6 +10499,7 @@ function ensureTacticBook(p){
   if(!OPP_PLANS[b.oppPlan]) b.oppPlan='none';
   if(!b.fam||typeof b.fam!=='object') b.fam={};
   if(!Array.isArray(b.history)) b.history=[];
+  else b.history=b.history.filter(x=>x&&typeof x==='object');
   if(b.seeded!==1){
     b.seeded=1;
     const seed=(k,v)=>{ if(typeof b.fam[k]!=='number') b.fam[k]=v; };
@@ -38279,7 +38306,7 @@ function p2MateSupport(p,forAssist){
 function p2BuildCoach(){ return {name:pick(P2_COACH_NAMES),mood:p2Rnd(50,75),trust:p2Rnd(45,65),style:pick(['稳健','激进','务实'])}; }
 function p2RefreshNpcWorld(p){
   const w=p.npcWorld;
-  const cur=(p.stats.club&&p.stats.club.name)||'';
+  const cur=(p.stats&&p.stats.club&&p.stats.club.name)||'';
   // 换队时先归档旧更衣室：旧队友与旧教练会留在故人录里，而不是凭空消失
   if(w&&w.club&&w.club!==cur&&w.mates&&w.mates.length){
     p.careerPeople=p.careerPeople||{mates:[],coaches:[],oldClubs:{}};
@@ -58579,6 +58606,8 @@ const PLATE_SRC={
 function artBanner(kind,cls){
   const k=ART_PLATES[kind]||'pitch';
   const src=PLATE_SRC[k]||PLATE_SRC.pitch;
+  // R367：构建产物里场景板 base64 挪到主脚本之后；未到时先占位，数据到达后原位替换
+  if(!src) return '<div class="plate-img plate-ph" data-plate="'+k+'" style="min-height:180px;background:linear-gradient(135deg,#101a35,#0a1027 60%,#141235);"></div>';
   return '<img class="plate-img" alt="" src="data:image/webp;base64,' + src + '">';
 }
 
@@ -59330,6 +59359,11 @@ function copyDiagnostics(){
     // R118：点击回调抛异常必须留下可见痕迹，不能静默；
     // 日志始终写一条，toast 每次都显示（只对“回到主界面”做节流，避免异常循环刷屏）
     const short=String(err&&err.message||err||'未知错误').slice(0,80);
+    // R368：Service Worker 注册/更新属于后台网络行为，失败不能弹“操作未完成”并踢回主界面
+    if(/ServiceWorker|service worker/i.test(short)){
+      try{ Game.log=Game.log||[]; Game.log.unshift('['+dateStr()+'] ⚠️ 后台缓存更新失败（已忽略），不影响游戏'); }catch(e){/*静默:日志*/}
+      return;
+    }
     try{
       Game.log=Game.log||[];
       Game.log.unshift(`[${dateStr()}] ⚠️ 操作未完成：${short}（已记录，可继续）`);
@@ -66714,7 +66748,8 @@ window.__lvBoot={
   atlas:(function(){ try{ return !!(BADGE_ATLAS&&BADGE_ATLAS.img); }catch(e){ return false; } })(),
   players:(function(){ try{ return (window.PLAYER_DB&&window.PLAYER_DB.length)||0; }catch(e){ return 0; } })()
 };
-try{ if(!window.__lvBoot.atlas&&Game){ Game.diag=Game.diag||[]; Game.diag.unshift({id:'ATLAS',detail:'徽章图集未注入（源码直开或构建异常），队徽将使用首字母兜底',day:0,trace:[]}); } }catch(e){/*静默:日志*/}
+// R367：构建产物里队徽图集后置加载，启动时 img 还是空的；有 __metaGz 说明构建已注入，不误报。
+try{ if(!window.__lvBoot.atlas&&!(BADGE_ATLAS&&BADGE_ATLAS.__metaGz)&&Game){ Game.diag=Game.diag||[]; Game.diag.unshift({id:'ATLAS',detail:'徽章图集未注入（源码直开或构建异常），队徽将使用首字母兜底',day:0,trace:[]}); } }catch(e){/*静默:日志*/}
 // R197：键盘可访问性兜底。
 // 产品里有大量 <div onclick> 可点元素。不逐个改渲染字符串，这里统一补齐：
 // 1) 非原生可点元素补 tabindex=0 / role=button；2) Enter/Space 触发点击。
@@ -66754,7 +66789,8 @@ $('headerDate').textContent=dateStr();
 updateSfxBtn();
 // R148 刷新兜底：带 #界面 重新打开时，如果存在存档就直接接回最近的进度，而不是把玩家丢回主菜单。
 // 只做两件事：读最近的槽位、回到主界面。不替玩家推进任何日期，也不做任何选择。
-(function resumeAfterReload(){
+(function(){
+  function resumeAfterReload(){
   try{
     const hash=String(location.hash||'').replace('#','');
     if(!hash||!hasSave()) return;
@@ -66767,6 +66803,9 @@ updateSfxBtn();
     if(Game.screen!=='story:scene') showMain();
     if(midMatch) showToast('已接回上场未踢完的比赛','info');
   }catch(e){ diagSoft('BOOT_RESUME', e); }
+  }
+  if(window.__r367DbReady) resumeAfterReload();
+  else if(window.__r367DbQueue) window.__r367DbQueue.push(resumeAfterReload);
 })();
 </script>
 <script>
