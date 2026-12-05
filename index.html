@@ -307,6 +307,36 @@ a[data-club] { display:inline-block; padding:8px 4px; margin:-8px -4px; border-r
   padding: 22px; max-width: 600px; width: 100%; max-height: 82vh; overflow-y: auto;
   box-shadow: 0 24px 60px rgba(0,0,0,.6);
 }
+.feedback-fab {
+  position: fixed; right: 16px; bottom: 94px; z-index: 90;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 10px 14px; border: 1px solid rgba(167,139,250,.55);
+  border-radius: 999px; color: #e9e4ff; font-size: 13px; font-weight: 700;
+  background: linear-gradient(135deg, rgba(76,52,150,.96), rgba(24,20,62,.96));
+  box-shadow: 0 8px 24px rgba(0,0,0,.42); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.feedback-fab:hover { border-color: #c4b5fd; transform: translateY(-1px); }
+.feedback-modal { max-width: 560px; }
+.feedback-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:6px; }
+.feedback-head h3 { margin:0; font-size:19px; color:#f5f3ff; }
+.feedback-close { border:0; background:transparent; color:#a9b4d6; font-size:26px; line-height:1; cursor:pointer; padding:0 2px; }
+.feedback-desc { color:#a9b4d6; font-size:12px; line-height:1.7; margin:0 0 14px; }
+.feedback-types { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+.feedback-type { border:1px solid #37305f; background:#0c0b22; color:#cbd5e1; border-radius:999px; padding:7px 12px; font-size:12px; cursor:pointer; }
+.feedback-type.active { border-color:#ff4d8d; color:#fff; background:rgba(255,77,141,.16); }
+.feedback-text { width:100%; min-height:128px; resize:vertical; padding:12px 13px; border-radius:12px; border:1px solid #2a2550; background:#0b0a20; color:#eef1ff; font-size:14px; line-height:1.65; outline:none; }
+.feedback-text:focus { border-color:#ff4d8d; }
+.feedback-count { color:#7f8aa8; font-size:11px; text-align:right; margin:3px 2px 10px; }
+.feedback-contact { width:100%; padding:10px 12px; border-radius:10px; border:1px solid #2a2550; background:#0b0a20; color:#eef1ff; font-size:13px; outline:none; margin-bottom:10px; }
+.feedback-contact:focus { border-color:#a78bfa; }
+.feedback-status { min-height:18px; font-size:12px; line-height:1.6; color:#94a3b8; margin:2px 0 8px; }
+.feedback-status.ok { color:#6ee7b7; }
+.feedback-status.err { color:#ff9fb4; }
+.feedback-actions { display:flex; justify-content:flex-end; gap:8px; }
+.feedback-actions .btn { margin:0; }
+.feedback-note { font-size:11px; color:#7f8aa8; line-height:1.6; margin-top:10px; }
+@media (max-width: 600px) { .feedback-fab { right: 12px; bottom: 88px; padding: 9px 12px; } }
 .toast {
   position: fixed; top: 20px; right: 20px;
   background: linear-gradient(135deg, rgba(30,24,72,.96), rgba(12,14,40,.96));
@@ -1501,6 +1531,30 @@ body.cardfx-open{overflow:hidden}
   <main id="screenContainer"></main>
   <div id="liveRegion" role="status" aria-live="polite" class="sr-only"></div>
 </div>
+<button id="feedbackFab" class="feedback-fab" type="button" onclick="openFeedback()" aria-label="提交意见反馈">💬 反馈</button>
+<div id="feedbackOverlay" class="modal-overlay" onclick="if(event.target===this)closeFeedback()">
+  <div class="modal feedback-modal" role="dialog" aria-modal="true" aria-labelledby="feedbackTitle">
+    <div class="feedback-head">
+      <div><h3 id="feedbackTitle">💬 意见反馈</h3><div class="feedback-desc">遇到 Bug 或有改进建议，直接留在这里。提交会带上当前版本号与页面，方便定位。</div></div>
+      <button class="feedback-close" type="button" onclick="closeFeedback()" aria-label="关闭">×</button>
+    </div>
+    <div class="feedback-types" role="group" aria-label="反馈类型">
+      <button class="feedback-type active" type="button" data-feedback-type="bug" onclick="setFeedbackType('bug',this)">🐞 Bug</button>
+      <button class="feedback-type" type="button" data-feedback-type="suggestion" onclick="setFeedbackType('suggestion',this)">💡 建议</button>
+      <button class="feedback-type" type="button" data-feedback-type="other" onclick="setFeedbackType('other',this)">💬 其他</button>
+    </div>
+    <textarea id="feedbackText" class="feedback-text" maxlength="2000" placeholder="请描述你遇到的情况：在哪个界面、做了什么操作、出现了什么问题；如果是建议，也请直接写。" oninput="feedbackCount()"></textarea>
+    <div class="feedback-count"><span id="feedbackChars">0</span>/2000</div>
+    <input id="feedbackContact" class="feedback-contact" maxlength="120" placeholder="联系方式（可选，QQ/微信/邮箱，方便追问）">
+    <input id="feedbackWebsite" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;" aria-hidden="true">
+    <div id="feedbackStatus" class="feedback-status"></div>
+    <div class="feedback-actions">
+      <button class="btn secondary" type="button" onclick="closeFeedback()">取消</button>
+      <button id="feedbackSubmit" class="btn" type="button" onclick="submitFeedback()">提交反馈</button>
+    </div>
+    <div class="feedback-note">反馈只包含文字、类型、联系方式（可选）、当前版本与页面，不读取你的存档内容。提交后由后台人工查看。</div>
+  </div>
+</div>
 <div id="fxLayer" aria-hidden="true"></div>
 <div id="weatherLayer" aria-hidden="true"></div>
 <nav id="dock" class="dock" aria-label="快捷导航">
@@ -1561,7 +1615,7 @@ function r367DbFlush(){
 }
 
 // ===================== 版本号（每次发版必改；sw.js 的 BUILD 必须与本值一致） =====================
-const BUILD_ID = '2026.12.04.374';
+const BUILD_ID = '2026.12.04.375';
 // 措施四：开发期横幅（仅 ?dev=1）
 if(typeof location!=='undefined' && /[?&]dev=1(?:&|$)/.test(location.search||'')){
   try{ console.log('%c[BUILD]','color:#0af',BUILD_ID); }catch(e){/*静默:日志*/}
@@ -59373,6 +59427,69 @@ function render(html, view){
   if(view==='main'){ try{ cardMaybeShowDropFx(); }catch(e){ diagSoft('CARD_FX',e); } }
 }
 function backToMenu(){ saveGame(undefined,true); showMenu(); }
+// ===================== 意见反馈 =====================
+let __fbType='bug';
+function openFeedback(){
+  const ov=document.getElementById('feedbackOverlay'); if(!ov) return;
+  ov.classList.add('active');
+  setTimeout(()=>{ try{ document.getElementById('feedbackText').focus(); }catch(e){} },60);
+}
+function closeFeedback(){
+  const ov=document.getElementById('feedbackOverlay'); if(ov) ov.classList.remove('active');
+}
+function setFeedbackType(t,el){
+  __fbType=t;
+  document.querySelectorAll('.feedback-type').forEach(x=>x.classList.remove('active'));
+  if(el) el.classList.add('active');
+}
+function feedbackCount(){
+  const t=document.getElementById('feedbackText'), n=document.getElementById('feedbackChars');
+  if(t&&n) n.textContent=t.value.length;
+}
+function feedbackSetStatus(text, cls){
+  const el=document.getElementById('feedbackStatus');
+  if(!el) return;
+  el.textContent=text||'';
+  el.className='feedback-status'+(cls?' '+cls:'');
+}
+async function submitFeedback(){
+  const ta=document.getElementById('feedbackText');
+  const contact=document.getElementById('feedbackContact');
+  const btn=document.getElementById('feedbackSubmit');
+  const text=(ta&&ta.value||'').trim();
+  if(text.length<5){ feedbackSetStatus('请至少写 5 个字，方便我们理解问题。','err'); ta&&ta.focus(); return; }
+  if(text.length>2000){ feedbackSetStatus('内容过长，请控制在 2000 字以内。','err'); return; }
+  if(document.getElementById('feedbackWebsite').value) return;
+  if(btn){ btn.disabled=true; btn.textContent='提交中…'; }
+  feedbackSetStatus('正在提交…','');
+  try{
+    const page=(typeof Game!=='undefined'&&Game)?(Game.p2d?'2d-match':(Game.screen||'')):'';
+    const r=await fetch('/api/feedback',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        type:__fbType,
+        text:text,
+        contact:(contact&&contact.value||'').trim(),
+        build:(typeof BUILD_ID!=='undefined'?BUILD_ID:''),
+        page:page,
+        anon:(localStorage.getItem('lvyin_telemetry_id')||'')
+      })
+    });
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(j.error||('HTTP '+r.status));
+    feedbackSetStatus('已提交，感谢反馈！','ok');
+    if(ta) ta.value=''; feedbackCount();
+    setTimeout(closeFeedback,1200);
+  }catch(e){
+    feedbackSetStatus('提交失败：'+(e.message||'网络错误')+'。请稍后再试。','err');
+  }finally{
+    if(btn){ btn.disabled=false; btn.textContent='提交反馈'; }
+  }
+}
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){ const ov=document.getElementById('feedbackOverlay'); if(ov&&ov.classList.contains('active')) closeFeedback(); }
+});
 // 创建流程补看：静态说明页，快速开局后也能随时回顾完整的 8 步创建
 function showCreationGuide(){
   const steps=[

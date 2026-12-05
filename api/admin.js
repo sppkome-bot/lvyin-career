@@ -40,6 +40,42 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'unauthorized' });
   }
 
+  // 意见反馈：后台独立读取入口，默认最近 100 条
+  if (req.query.feedback === '1') {
+    const limit = Math.max(1, Math.min(Number(req.query.limit) || 100, 200));
+    let feedbackBlobs = [];
+    let feedbackCursor;
+    try {
+      for (let page = 0; page < 5; page++) {
+        const result = await list({ prefix: 'feedback/', limit: 1000, cursor: feedbackCursor });
+        feedbackBlobs.push(...result.blobs);
+        if (!result.hasMore || !result.cursor) break;
+        feedbackCursor = result.cursor;
+      }
+    } catch (error) {
+      console.error('feedback list failed', error);
+      return res.status(500).json({ error: 'feedback list failed' });
+    }
+    feedbackBlobs.sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime());
+    const items = (
+      await mapLimit(feedbackBlobs.slice(0, limit), 6, async (blob) => {
+        try {
+          const file = await get(blob.pathname, { access: 'private' });
+          if (!file || file.statusCode !== 200 || !file.stream) return null;
+          const text = await new Response(file.stream).text();
+          const row = JSON.parse(text);
+          row._pathname = blob.pathname;
+          row._uploadedAt = blob.uploadedAt;
+          return row;
+        } catch (error) {
+          console.error('feedback get failed', blob.pathname, error);
+          return null;
+        }
+      })
+    ).filter(Boolean);
+    return res.status(200).json({ totalFeedback: feedbackBlobs.length, feedback: items });
+  }
+
   const limit = Math.max(1, Math.min(Number(req.query.limit) || 100, 200));
 
   let blobs = [];
