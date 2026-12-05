@@ -1272,6 +1272,137 @@ body.has-dock.update-banner-on{padding-bottom:calc(176px + env(safe-area-inset-b
   #updateBanner .ub-text span{font-size:12px;}
   #updateBanner button{font-size:13px;}
 }
+/* R370 底部快捷栏：悬浮深色胶囊 + 单色线性图标 + 薄荷绿选中态 */
+.dock{padding:0 10px calc(10px + env(safe-area-inset-bottom));}
+.dock-inner{max-width:940px;background:rgba(11,17,28,.94);border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:6px;gap:4px;box-shadow:0 10px 30px rgba(0,0,0,.45);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);}
+.dock-btn{color:#8b99b5;font-size:10.5px;font-weight:600;border-radius:11px;gap:3px;min-height:48px;transition:color .15s,background .15s;}
+.dock-btn .dock-ico{display:flex;align-items:center;justify-content:center;height:20px;}
+.dock-btn svg{width:19px;height:19px;display:block;}
+.dock-btn i{font-style:normal;font-size:10.5px;line-height:1.2;}
+.dock-btn:active{background:rgba(255,255,255,.06);}
+.dock-btn.active{color:#3ddc97;background:rgba(61,220,151,.09);}
+.dock-btn.active svg{stroke-width:2;}
+body.has-dock{padding-bottom:calc(112px + env(safe-area-inset-bottom));}
+@media(max-width:600px){
+  .dock{padding-left:calc(8px + env(safe-area-inset-left));padding-right:calc(8px + env(safe-area-inset-right));padding-bottom:calc(6px + env(safe-area-inset-bottom));}
+  .dock-inner{border-radius:14px;padding:5px;}
+  .dock-btn{min-height:46px;font-size:10px;}
+  .dock-btn svg{width:18px;height:18px;}
+  body.has-dock{padding-bottom:calc(106px + env(safe-area-inset-bottom));}
+}
+/* ===== R372 球星卡收藏 / 抽卡动画 ===== */
+.cc-hero{position:relative;border:1px solid var(--line);border-radius:18px;padding:18px 16px 14px;margin-bottom:12px;overflow:hidden;
+  background:radial-gradient(820px 340px at 12% -20%,rgba(255,209,102,.16),transparent 62%),radial-gradient(620px 300px at 104% 0%,rgba(255,77,141,.12),transparent 58%),linear-gradient(160deg,#17133d,#0a0920 72%);}
+.cc-hero h2{margin:0 0 4px;font-size:22px}
+.cc-sub{color:var(--muted);font-size:12.5px;line-height:1.7}
+.cc-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 10px}
+.cc-stat{background:rgba(255,255,255,.045);border:1px solid rgba(167,139,250,.18);border-radius:12px;padding:8px 10px;min-width:0}
+.cc-stat b{display:block;font-size:18px;color:var(--text);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cc-stat b small{font-size:11px;color:var(--muted);font-weight:600}
+.cc-stat span{display:block;font-size:10.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cc-progress{height:7px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.cc-progress i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#22d3ee,#a78bfa 55%,#ffd166);transition:width .45s ease}
+.cc-tools{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.cc-tools .btn{flex:1 1 auto;min-width:92px;margin:0;padding:8px 10px;font-size:12px;white-space:nowrap}
+.cc-tools .btn.active{outline:1px solid rgba(255,209,102,.75);box-shadow:0 0 0 2px rgba(255,209,102,.14)}
+.cc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:10px;padding-bottom:16px}
+.cc-slot{position:relative;border:0;background:transparent;padding:0;text-align:left;color:var(--text);font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:6px;border-radius:12px;transition:transform .16s ease}
+.cc-slot:active{transform:scale(.985)}
+.cc-frame{position:relative;border-radius:10px;padding:3px;background:linear-gradient(160deg,rgba(167,139,250,.42),rgba(34,211,238,.2));box-shadow:0 8px 18px rgba(0,0,0,.35)}
+.cc-slot.r-rare .cc-frame{background:linear-gradient(160deg,rgba(125,211,252,.7),rgba(34,211,238,.22))}
+.cc-slot.r-epic .cc-frame{background:linear-gradient(160deg,rgba(192,132,252,.85),rgba(255,77,141,.28))}
+.cc-slot.r-legend .cc-frame{background:linear-gradient(160deg,#ffd166,#ff4d8d 46%,#a78bfa)}
+.cc-slot.locked{opacity:.72}
+.cc-art{position:relative;display:block;width:100%;aspect-ratio:560/784;border-radius:8px;overflow:hidden;background:#0b0a22}
+.cc-art img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .28s ease;filter:blur(7px) saturate(.8)}
+.cc-art img.loaded{opacity:1;filter:none}
+.cc-lock{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;color:#6b7399;font-size:10px;letter-spacing:.1em;background:radial-gradient(circle at 50% 34%,rgba(167,139,250,.2),transparent 66%),linear-gradient(160deg,#0e0c26,#08071a)}
+.cc-lock b{font-size:26px;color:#3f4468;font-weight:900;letter-spacing:0}
+.cc-shine{position:absolute;z-index:2;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.22) 45%,transparent 58%);transform:translateX(-120%);animation:ccShine 4.8s ease-in-out infinite}
+.cc-slot.r-legend .cc-shine{animation-duration:3.1s}
+@keyframes ccShine{0%,55%{transform:translateX(-120%)}80%,100%{transform:translateX(120%)}}
+.cc-loading{position:absolute;inset:0;background:linear-gradient(100deg,#0b0a22 20%,#171634 40%,#0b0a22 60%);background-size:200% 100%;animation:ccLoad 1.2s linear infinite}
+@keyframes ccLoad{to{background-position:-200% 0}}
+.cc-name{font-size:11.5px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cc-meta{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:10px;color:var(--muted)}
+.cc-meta .dup{color:#ffd166;font-weight:800}
+.cc-empty{padding:26px 12px;text-align:center;color:var(--muted);font-size:12.5px;line-height:1.8}
+.cc-detail{position:fixed;inset:0;z-index:10040;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(4,4,16,.82);backdrop-filter:blur(8px)}
+.cc-detail-card{position:relative;width:min(92vw,380px);max-height:92vh;overflow:auto;border-radius:18px;padding:16px 14px 14px;background:linear-gradient(160deg,#1a1644,#0a0920);border:1px solid rgba(255,209,102,.38);box-shadow:0 24px 80px rgba(0,0,0,.62)}
+.cc-detail-img{display:block;width:100%;max-width:320px;margin:0 auto 10px;border-radius:10px;background:#0b0a22;min-height:120px}
+.cc-detail-name{font-size:18px;font-weight:900;text-align:center;line-height:1.3}
+.cc-detail-sub{text-align:center;color:var(--muted);font-size:12px;line-height:1.7;margin-top:3px}
+.cc-close{position:absolute;right:8px;top:8px;width:32px;height:32px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(0,0,0,.35);color:var(--text);font-size:15px;line-height:1;cursor:pointer;z-index:2}
+body.cardfx-open{overflow:hidden}
+.cardfx{position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;padding:16px;overflow:hidden;isolation:isolate;
+  background:linear-gradient(180deg,rgba(3,3,12,.94),rgba(3,3,12,.985)),radial-gradient(circle at 50% 42%,rgba(31,20,76,.78),transparent 68%)}
+.cardfx.r-rare{--cfx:#7dd3fc;--cfx2:#22d3ee;--cfx-rgb:125,211,252}
+.cardfx.r-epic{--cfx:#c084fc;--cfx2:#ff4d8d;--cfx-rgb:192,132,252}
+.cardfx.r-legend{--cfx:#ffd166;--cfx2:#ff4d8d;--cfx-rgb:255,209,102}
+.cardfx-burst{position:absolute;inset:-35%;opacity:0;transform:scale(.25);pointer-events:none;
+  background:conic-gradient(from 0deg,transparent 0 8deg,rgba(255,209,102,.22) 9deg 10deg,transparent 11deg 30deg,rgba(34,211,238,.18) 31deg 32deg,transparent 33deg 60deg,rgba(255,77,141,.16) 61deg 62deg,transparent 63deg 92deg);
+  animation:cfxBurst 1.5s cubic-bezier(.2,.8,.2,1) .1s forwards}
+.cardfx.r-epic .cardfx-burst{background:conic-gradient(from 0deg,transparent 0 8deg,rgba(192,132,252,.24) 9deg 10deg,transparent 11deg 30deg,rgba(255,77,141,.18) 31deg 32deg,transparent 33deg 60deg,rgba(167,139,250,.16) 61deg 62deg,transparent 63deg 92deg)}
+.cardfx.r-legend .cardfx-burst{background:conic-gradient(from 0deg,transparent 0 7deg,rgba(255,209,102,.32) 8deg 10deg,transparent 11deg 28deg,rgba(255,77,141,.24) 29deg 31deg,transparent 32deg 58deg,rgba(167,139,250,.24) 59deg 61deg,transparent 62deg 88deg,rgba(34,211,238,.2) 89deg 91deg,transparent 92deg 120deg)}
+@keyframes cfxBurst{0%{opacity:0;transform:scale(.2) rotate(-8deg)}28%{opacity:.95}100%{opacity:.32;transform:scale(1.05) rotate(12deg)}}
+.cardfx-halo{position:absolute;width:min(88vw,460px);aspect-ratio:1;border-radius:50%;pointer-events:none;opacity:0;
+  background:radial-gradient(circle,rgba(var(--cfx-rgb),.32),rgba(var(--cfx-rgb),.06) 46%,transparent 66%);
+  filter:blur(12px);animation:cfxHalo 2.4s ease-out .05s forwards}
+@keyframes cfxHalo{0%{opacity:0;transform:scale(.55)}35%{opacity:1}100%{opacity:.45;transform:scale(1.08)}}
+.cardfx-stage{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:14px;width:100%;max-width:440px;perspective:1500px}
+.cardfx-card{position:relative;width:min(68vw,46vh,300px);aspect-ratio:560/784;transform-style:preserve-3d;transition:transform .95s cubic-bezier(.2,.8,.2,1);animation:cfxShake .52s ease-in-out .18s 2}
+.cardfx-card.is-flipped{transform:rotateY(180deg);animation:none}
+@keyframes cfxShake{0%,100%{transform:rotateZ(0)}25%{transform:rotateZ(-2.4deg) scale(1.015)}70%{transform:rotateZ(2.4deg) scale(1.015)}}
+.cardfx-face{position:absolute;inset:0;border-radius:14px;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 22px 70px rgba(0,0,0,.6)}
+.cardfx-back{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px solid rgba(var(--cfx-rgb),.72);background:
+  radial-gradient(circle at 50% 38%,rgba(var(--cfx-rgb),.22),transparent 60%),
+  repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 2px,transparent 2px 10px),
+  linear-gradient(160deg,#171347,#07061a 72%)}
+.cardfx-back:after{content:"";position:absolute;inset:10px;border:1px solid rgba(255,255,255,.12);border-radius:9px}
+.cardfx-mark{font-size:54px;filter:drop-shadow(0 0 18px rgba(var(--cfx-rgb),.6))}
+.cardfx-brand{font-size:19px;font-weight:900;letter-spacing:.16em;color:#fff;text-shadow:0 0 18px rgba(var(--cfx-rgb),.65)}
+.cardfx-series{font-size:9px;letter-spacing:.35em;color:rgba(255,255,255,.45)}
+.cardfx-front{transform:rotateY(180deg);background:#0b0a22;border:2px solid var(--cfx)}
+.cardfx-front img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .3s ease}
+.cardfx-front img.loaded{opacity:1}
+.cardfx-front-glow{position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.28) 46%,transparent 60%);transform:translateX(-130%);opacity:0}
+.cardfx.is-revealed .cardfx-front-glow{animation:cfxShine 1.15s ease-out .15s forwards}
+@keyframes cfxShine{0%{opacity:0;transform:translateX(-130%)}25%{opacity:1}100%{opacity:0;transform:translateX(130%)}}
+.cardfx.is-revealed .cardfx-back{opacity:0;visibility:hidden;transition:opacity .18s ease .38s,visibility 0s .56s}
+.cardfx.is-revealed .cardfx-front{box-shadow:0 0 38px rgba(var(--cfx-rgb),.55),0 0 110px rgba(var(--cfx-rgb),.22)}
+.cardfx-info{width:100%;text-align:center;opacity:0;transform:translateY(14px);transition:opacity .45s ease,transform .45s ease;pointer-events:none}
+.cardfx-info.show{opacity:1;transform:none;pointer-events:auto}
+.cardfx-rarity{display:inline-block;font-size:10.5px;font-weight:900;letter-spacing:.28em;color:var(--cfx);border:1px solid rgba(var(--cfx-rgb),.55);border-radius:99px;padding:3px 10px;background:rgba(var(--cfx-rgb),.08)}
+.cardfx-info h3{margin:8px 0 3px;font-size:21px;line-height:1.25;color:#fff;text-shadow:0 0 22px rgba(var(--cfx-rgb),.35)}
+.cardfx-reason{margin:0;color:var(--muted);font-size:11.5px}
+.cardfx-new{margin:7px 0 0;color:#4ade80;font-size:12.5px;font-weight:800;letter-spacing:.08em}
+.cardfx-dup{margin:7px 0 0;color:#ffd166;font-size:12.5px;font-weight:700}
+.cardfx-dup b{font-size:15px}
+.cardfx-actions{display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+.cardfx-actions .btn{min-width:112px;margin:0}
+.cardfx-skip{position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));text-align:center;color:rgba(255,255,255,.38);font-size:11px;letter-spacing:.12em;z-index:3;animation:cfxBlink 1.6s ease-in-out infinite}
+.cardfx.is-revealed .cardfx-skip{display:none}
+@keyframes cfxBlink{0%,100%{opacity:.35}50%{opacity:.8}}
+.cardfx-particle{position:absolute;left:50%;top:50%;width:var(--s);height:var(--s);border-radius:50%;background:var(--c);opacity:0;pointer-events:none;box-shadow:0 0 10px var(--c);animation:cfxParticle var(--t) ease-out var(--d) forwards}
+@keyframes cfxParticle{0%{opacity:0;transform:translate(-50%,-50%) scale(.2)}18%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) scale(1.05)}}
+.cardfx.is-closing{animation:cfxFadeOut .3s ease forwards}
+@keyframes cfxFadeOut{to{opacity:0}}
+.cardfx.is-reduced .cardfx-card{animation:none;transition:none;transform:rotateY(180deg)}
+.cardfx.is-reduced .cardfx-info{transition:none;opacity:1;transform:none;pointer-events:auto}
+.cardfx.is-reduced .cardfx-burst,.cardfx.is-reduced .cardfx-halo,.cardfx.is-reduced .cardfx-particle{animation:none;display:none}
+.cardfx.is-reduced .cardfx-skip{display:none}
+@media(max-width:520px){
+  .cc-grid{grid-template-columns:repeat(auto-fill,minmax(126px,1fr));gap:8px}
+  .cc-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cardfx-stage{max-width:360px}
+  .cardfx-card{width:min(70vw,46vh,270px)}
+  .cardfx-info h3{font-size:19px}
+}
+@media(prefers-reduced-motion:reduce){
+  .cc-shine,.cc-loading,.cardfx-burst,.cardfx-halo,.cardfx-particle{animation:none!important}
+  .cardfx-card{transition:none!important}
+}
+
 </style>
 <script>
 // PWA：https 与 localhost/127.0.0.1 才注册；file:// 双击打开的本地文件静默跳过。
@@ -1373,11 +1504,11 @@ body.has-dock.update-banner-on{padding-bottom:calc(176px + env(safe-area-inset-b
 <div id="weatherLayer" aria-hidden="true"></div>
 <nav id="dock" class="dock" aria-label="快捷导航">
   <div class="dock-inner">
-    <button class="dock-btn" onclick="dockGo('main')"><span>🏠</span><i>主界面</i></button>
-    <button class="dock-btn" onclick="dockTraining()"><span>🏋️</span><i>训练</i></button>
-    <button class="dock-btn" onclick="dockMatch()"><span>⚽</span><i>比赛</i></button>
-    <button class="dock-btn" onclick="dockGo('system')"><span>⚙️</span><i>系统</i></button>
-    <button class="dock-btn" onclick="dockTop()"><span>↑</span><i>回顶</i></button>
+    <button class="dock-btn" data-dock="main" onclick="dockGo('main')"><span class="dock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/><path d="M9.5 21v-6h5v6"/></svg></span><i>主界面</i></button>
+    <button class="dock-btn" data-dock="training" onclick="dockTraining()"><span class="dock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7v10M17 7v10M4 10v4M20 10v4M7 12h10"/></svg></span><i>训练</i></button>
+    <button class="dock-btn" data-dock="match" onclick="dockMatch()"><span class="dock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m12 7 3.6 2.6-1.4 4.2h-4.4L8.4 9.6z"/><path d="M12 3v4M8.4 9.6 5 8.5M15.6 9.6 19 8.5M9.8 13.8 8 18.6M14.2 13.8l1.8 4.8"/></svg></span><i>比赛</i></button>
+    <button class="dock-btn" data-dock="system" onclick="dockGo('system')"><span class="dock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h7M15 7h5M4 12h3M11 12h9M4 17h9M17 17h3"/><circle cx="13" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="17" r="2"/></svg></span><i>系统</i></button>
+    <button class="dock-btn" data-dock="top" onclick="dockTop()"><span class="dock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span><i>回顶</i></button>
   </div>
 </nav>
 
@@ -1393,8 +1524,30 @@ const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 // 数据未就绪时，开始/读档入口先排队，数据库脚本执行完调用 r367DbFlush() 统一放行。
 window.__r367DbReady = !!window.PLAYER_DB;
 window.__r367DbQueue = [];
+// R371：构建产物里球员库改成惰性文本，首屏不解析 2.6MB 脚本；
+// 开始/读档或空闲预热时再注入执行，执行完仍由 r367DbFlush 放行排队入口。
+window.__r367DbLoading = false;
+function r367DbLoad(){
+  if(window.__r367DbReady) return true;
+  if(window.__r367DbLoading) return false;
+  var el=document.getElementById('r367DbSource');
+  if(!el) return false; // 源文件直接打开时球员库是 <script src>，不存在惰性块
+  window.__r367DbLoading=true;
+  try{
+    var sc=document.createElement('script');
+    sc.textContent=el.textContent||'';
+    (document.head||document.documentElement).appendChild(sc);
+    if(el.parentNode) el.parentNode.removeChild(el);
+  }catch(e){ try{ if(typeof diagSoft==='function') diagSoft('DB_LAZY',e); }catch(_){/*静默:日志*/} }
+  window.__r367DbLoading=false;
+  return !!window.__r367DbReady;
+}
 function r367DbGate(fn){
   if(window.__r367DbReady){ try{ fn(); }catch(e){ try{ if(typeof diagSoft==='function') diagSoft('DB_GATE',e); }catch(_){/*静默:日志*/} } return true; }
+  if(r367DbLoad()){
+    try{ fn(); }catch(e){ try{ if(typeof diagSoft==='function') diagSoft('DB_GATE',e); }catch(_){/*静默:日志*/} }
+    return true;
+  }
   try{ window.__r367DbQueue.push(fn); }catch(e){/*静默:内存*/}
   try{ if(typeof showToast==='function') showToast('正在准备球员数据，请稍候…','info',1800); }catch(e){/*静默:界面*/}
   return false;
@@ -1407,7 +1560,7 @@ function r367DbFlush(){
 }
 
 // ===================== 版本号（每次发版必改；sw.js 的 BUILD 必须与本值一致） =====================
-const BUILD_ID = '2026.12.04.368';
+const BUILD_ID = '2026.12.04.374';
 // 措施四：开发期横幅（仅 ?dev=1）
 if(typeof location!=='undefined' && /[?&]dev=1(?:&|$)/.test(location.search||'')){
   try{ console.log('%c[BUILD]','color:#0af',BUILD_ID); }catch(e){/*静默:日志*/}
@@ -3105,7 +3258,7 @@ function leagueMatchDue(){
   if(!s.nextDate) return true;
   return dateToNum(Game.date)>=dateToNum(s.nextDate);
 }
-function advanceLeagueDate(s){
+function advanceLeagueDate(s,forCatchUp){
   if(!s) return;
   const win=leagueSeasonWindow(s.leagueKey,s.year);
   const base=s.nextDate||win.start;
@@ -3126,8 +3279,8 @@ function advanceLeagueDate(s){
     const rhythm=leagueRhythmDate(s,base);
     if(daySerial(rhythm)<=daySerial(win.end)) nd=rhythm;
   }
-  // 旧存档缺少赛程日期时，从当前日期重新起算，避免补赛刷屏
-  if(dateToNum(nd)<dateToNum(Game.date)) nd=addDaysToDate(Game.date,7);
+  // 旧存档缺少赛程日期时，从当前日期重新起算，避免补赛刷屏；赛季补赛时按历史日期推进
+  if(!forCatchUp && dateToNum(nd)<dateToNum(Game.date)) nd=addDaysToDate(Game.date,7);
   // 欧洲联赛冬歇期：12月20日—1月10日
   if(!isAsianLeague(s.leagueKey)){
     if((nd.month===12&&nd.day>=20)||(nd.month===1&&nd.day<=10)){
@@ -3142,10 +3295,10 @@ function advanceLeagueDate(s){
   s.nextDate=nd;
 }
 // 记录实际进行过联赛轮的日期，供月历展示
-function pushLeagueMatchDate(s){
+function pushLeagueMatchDate(s,dt){
   if(!s) return;
   s.matchDates=s.matchDates||[];
-  const d=Game.date, key=`${d.year}-${d.month}-${d.day}`;
+  const d=dt||Game.date, key=`${d.year}-${d.month}-${d.day}`;
   if(!s.matchDates.includes(key)) s.matchDates.push(key);
 }
 function ensureSeason(force){
@@ -3201,16 +3354,48 @@ function ensureSeason(force){
   const table={};
   clubs.forEach(n=>table[n]={p:0,w:0,d:0,l:0,gf:0,ga:0,pts:0});
   let nextDate={...win.start};
-  if(dateToNum(nextDate)<dateToNum(Game.date)) nextDate={...Game.date};
   // 新赛季首个联赛轮次同样避开杯赛日（此时新赛季对象尚未挂到 Game.season，直接按新窗口算计划）
   const firstPlan=cupPlanForSeason({leagueKey:c.leagueKey,window:win});
   let firstGuard=0;
   while(cupPlanHasDate(firstPlan,dateToNum(nextDate))&&firstGuard++<4) nextDate=addDaysToDate(nextDate,1);
   Game.season={key,year,leagueKey:c.leagueKey,leagueName:LEAGUES[c.leagueKey].name,
     clubs,table,rounds,round:0,finished:false,playerClub:c.name,window:win,nextDate};
+  // R373：赛季中途进入该联赛（跨联赛转会/中途加盟）时，按同一套联赛日历把前面的轮次补赛到当前日期，
+  // 让积分榜、轮次与射手榜处在“今天”的状态；玩家从下一轮开始出场，而不是从第 1 轮重新开赛。
+  if(dateToNum(Game.date)>dateToNum(win.start)){
+    let catchGuard=0;
+    while(Game.season.round<Game.season.rounds.length&&!Game.season.windowEnded
+      &&dateToNum(Game.season.nextDate)<=dateToNum(Game.date)&&catchGuard++<200){
+      const roundDate={...Game.season.nextDate};
+      const pairs=Game.season.rounds[Game.season.round]||[];
+      pairs.forEach(([h,a])=>simulateFixture(h,a));
+      Game.season.round++;
+      pushLeagueMatchDate(Game.season,roundDate);
+      advanceLeagueDate(Game.season,true);
+    }
+  }
   syncClubLevel(c,year);
   p2EnsureSeasonGoal(p,Game.season);
   p2EnsureRivalClub(p);
+}
+// R373：换队后的联赛衔接。同联赛中途换队保留现有积分榜/轮次，只把 playerClub 指向新球队；
+// 跨联赛才重建新联赛赛季（ensureSeason 会把这支联赛补赛到当前日期）。
+function rebuildSeasonAfterClubChange(){
+  const p=Game.player;
+  const s=Game.season;
+  const c=p&&p.stats&&p.stats.club;
+  const lk=(c&&c.leagueKey)||(s&&s.leagueKey)||'';
+  if(s&&!s.finished&&lk&&s.leagueKey===lk&&c&&c.name&&s.clubs&&s.clubs.includes(c.name)){
+    s.playerClub=c.name;
+    s.key=(s.leagueKey||'none')+'|'+s.year+'|'+c.name;
+    syncClubLevel(c,s.year);
+    p2EnsureSeasonGoal(p,s);
+    p2EnsureRivalClub(p);
+    return s;
+  }
+  Game.season=null;
+  ensureSeason(true);
+  return Game.season;
 }
 function getNextPlayerFixture(){
   const s=Game.season; if(!s||s.finished) return null;
@@ -5267,7 +5452,7 @@ function tryPromoteYouth(p){
   resetSeasonStatsAfterClubChange(p);
   p2RefreshNpcWorld(p);
   p2Ensure(p);
-  Game.season=null; ensureSeason(true);
+  rebuildSeasonAfterClubChange();
   Game.cup=null; Game.cup2=null; Game.cup3=null; Game.superCup=null; Game.pendingSuperCup=null; Game.cupsClosedYear=null; ensureCups();
   return true;
 }
@@ -5442,7 +5627,7 @@ function acceptLoanOffer(i){
   p.facilities=p.facilities||{}; p.facilities.training=clamp(1+Math.floor((lvl-40)/12),1,5);
   p2Ensure(p); p2RefreshNpcWorld(p); p2InitClubStory(p);
   resetSeasonStatsAfterClubChange(p);
-  Game.season=null; ensureSeason(true);
+  rebuildSeasonAfterClubChange();
   Game.cup=null; Game.cup2=null; Game.cup3=null; Game.superCup=null; Game.pendingSuperCup=null; Game.cupsClosedYear=null; ensureCups();
   Game.log.unshift(`[${dateStr()}] 🔁 你租借加盟${o.club.name}（${o.role}，${o.duration==='half'?'半季':'一季'}），租借周薪¥${o.wage.toLocaleString()}。`);
   showToast(`租借加盟${o.club.name}`,'success');
@@ -5701,7 +5886,7 @@ function finishLoanExpiry(p,apps){
   p.pendingLoanReturn={...returned};
   if(typeof p2LockerLoanReturn==='function') p2LockerLoanReturn(p);
   showToast(`租借结束，返回${parent.name}`,'success');
-  Game.season=null; ensureSeason(true);
+  rebuildSeasonAfterClubChange();
   Game.cup=null; Game.cup2=null; Game.cup3=null; Game.superCup=null; Game.pendingSuperCup=null; Game.cupsClosedYear=null; ensureCups();
   return true;
 }
@@ -8583,7 +8768,7 @@ function showMain(){
   </div>`;
   const cond=[['体能',p.condition.fitness,'green','影响跑动、训练消耗与伤病概率；低于45会降低首发与成功率'],['士气',p.condition.morale,'blue','影响更衣室氛围与比赛表现'],['锐利度',p.condition.sharpness,'yellow','影响比赛场景成功率'],['心情',p.condition.mood,'green','影响训练收益与事件走向'],['压力',stressNow,'red','越高越容易失误、受伤，训练收益下降；85以上会触发预警']].map(([l,v,c,hint])=>{ const n=Math.round(v); return `<div class="stat-row" title="${hint}"><span class="stat-label">${l}</span><span class="stat-value">${n}<div class="bar"><div class="bar-fill ${c}" style="width:${clamp(n,0,100)}%"></div></div></span></div>`; }).join('');
   const condNote=`<p style="font-size:11px;color:#94a3b8;line-height:1.7;margin-top:6px;">体能：跑动/训练/伤病 · 锐利度：比赛成功率 · 士气：更衣室与表现 · 压力：失误与伤病。竞技状态（首屏/10）是近 5 场评分，不是体能。</p>`;
-  const fitnessLow=Number(p.condition.fitness)<40?`<p style="font-size:12px;color:#f87171;line-height:1.7;">体能 ${Math.round(p.condition.fitness)}：主要来自最近比赛的消耗；休息 +20、赛前饮食可补。低于 45 会降低首发概率与场景成功率。</p>`:'';
+  const fitnessLow=Number(p.condition.fitness)<40?`<p style="font-size:12px;color:#f87171;line-height:1.7;">体能 ${Math.round(p.condition.fitness)}：主要来自最近比赛的消耗；休息 +30、赛前饮食可补。低于 45 会降低首发概率与场景成功率。</p>`:'';
   const coreHtml=pos.core.map(a=>`<div class="stat-row"><span class="stat-label">${ATTR_NAMES[a]}</span><span class="stat-value">${fmtAttr(p.attrs[a])}<div class="bar"><div class="bar-fill ${p.attrs[a]>=15?'green':p.attrs[a]>=10?'blue':'red'}" style="width:${p.attrs[a]*5}%"></div></div></span></div>`).join('');
   const coachTier=p.relationships.coach>80?'核心':p.relationships.coach>60?'主力':p.relationships.coach>40?'轮换':p.relationships.coach>20?'边缘':'弃用';
   const actLeft=actionsLeft(p), trainedToday=p.trainedDay===dateStr();
@@ -8825,7 +9010,7 @@ const MAIN_HUBS={
     {icon:'📈',title:'成长与训练',desc:'训练计划、位置转型、师徒与阶段目标',
       items:[['📊 能力总览','showAttributes()'],['📅 周训练计划','showTrainingPlan()'],['🔄 位置转型','showPositionTransform()'],['🧑‍🏫 师徒','p2ShowMentor()'],['🎯 本周课题','showWeeklyTask()'],['🎯 赛季目标','showSeasonGoal()'],['📋 战术室','tacticsOpen(\'career\')']]},
     {icon:'🏅',title:'荣誉与纪录',desc:'奖项、位置荣誉、纪录库与历史地位',
-      items:[['🏆 荣誉陈列室','showTrophyRoom()'],['🏅 奖项与纪录','showAwardsRecords()'],['🎖 位置荣誉','showPositionHonours()'],['📜 纪录库','showRecordBooks()'],['📔 生涯年鉴','showYearbooks()'],['🏛️ 历史地位','showLegacy()'],['🏛️ 俱乐部传奇','showClubLegend()']]},
+      items:[['🏆 荣誉陈列室','showTrophyRoom()'],['🃏 球星卡','showCardCollection()'],['🏅 奖项与纪录','showAwardsRecords()'],['🎖 位置荣誉','showPositionHonours()'],['📜 纪录库','showRecordBooks()'],['📔 生涯年鉴','showYearbooks()'],['🏛️ 历史地位','showLegacy()'],['🏛️ 俱乐部传奇','showClubLegend()']]},
     {icon:'🎭',title:'关系与剧情',desc:'更衣室、宿敌、故人、章节与誓约',
       items:[['👕 更衣室','showLockerRoom()'],['🔥 宿敌','p2ShowRival()'],['🧾 故人录','showCareerPeople()'],['📖 生涯章节','showCareerChapters()'],['🤝 誓约','showVows()'],['🏟️ 俱乐部剧情','p2ShowClubStory()'],['🧵 未了之事','narrShowThreads()'],['📚 结局图鉴','narrShowGallery()']]},
     {icon:'💼',title:'合同与球迷',desc:'合同、球迷会、活动与赛季投票',
@@ -9164,11 +9349,11 @@ function instantActionHint(type){
   const learn=Game.player&&Game.player.talents&&Game.player.talents.includes('learning')?1.3:1;
   const f2=v=>signed(v);
   switch(type){
-    case 'rest': return `体能 +20 · 心情 +5 · 压力 -5`;
-    case 'social': return `心情 +8 · 教练关系 +1 · 体能 -5`;
-    case 'gym': return `力量 ${f2(0.03*GROWTH_RATE)} · 耐力 ${f2(0.015*GROWTH_RATE)} · 体能 -8`;
+    case 'rest': return `体能 +30 · 心情 +5 · 压力 -5`;
+    case 'social': return `心情 +8 · 教练关系 +1 · 体能 -3`;
+    case 'gym': return `力量 ${f2(0.03*GROWTH_RATE)} · 耐力 ${f2(0.015*GROWTH_RATE)} · 体能 -5`;
     case 'study': return `决断 ${f2(0.02*GROWTH_RATE)} · 位置感 ${f2(0.02*GROWTH_RATE)} · 心情 -2`;
-    case 'extra': return `随机核心属性 ${f2(0.04*GROWTH_RATE*learn)} · 体能 -15`;
+    case 'extra': return `随机核心属性 ${f2(0.04*GROWTH_RATE*learn)} · 体能 -9`;
   }
   return '';
 }
@@ -9176,14 +9361,14 @@ function instantActionHint(type){
 function applyInstantAction(p,type){
   const talentMod=p.talents.includes('learning')?1.3:1;
   switch(type){
-    case 'rest':{ const f0=p.condition.fitness,m0=p.condition.mood,s0=p.condition.stress; p.condition.fitness=clamp(f0+20,0,100); p.condition.mood=clamp(m0+5,0,100); p.condition.stress=clamp(s0-5,0,100); return `好好休息：体能${signed(p.condition.fitness-f0)}，心情${signed(p.condition.mood-m0)}，压力${signed(p.condition.stress-s0)}。`; }
-    case 'social':{ const m0=p.condition.mood,f0=p.condition.fitness,c0=p.relationships.coach; p.condition.mood=clamp(m0+8,0,100); p.condition.fitness=clamp(f0-5,0,100); p.relationships.coach=clamp(c0+1,0,100); return `和队友出去玩：心情${signed(p.condition.mood-m0)}，教练关系${signed(p.relationships.coach-c0)}，体能${signed(p.condition.fitness-f0)}。`; }
-    case 'gym':{ const st0=p.attrs.strength,en0=p.attrs.stamina,f0=p.condition.fitness; p.attrs.strength=clamp(st0+0.03*GROWTH_RATE,1,20); p.attrs.stamina=clamp(en0+0.015*GROWTH_RATE,1,20); p.condition.fitness=clamp(f0-8,0,100); return `健身房：力量${signed(p.attrs.strength-st0)}，耐力${signed(p.attrs.stamina-en0)}，体能${signed(p.condition.fitness-f0)}。`; }
+    case 'rest':{ const f0=p.condition.fitness,m0=p.condition.mood,s0=p.condition.stress; p.condition.fitness=clamp(f0+30,0,100); p.condition.mood=clamp(m0+5,0,100); p.condition.stress=clamp(s0-5,0,100); return `好好休息：体能${signed(p.condition.fitness-f0)}，心情${signed(p.condition.mood-m0)}，压力${signed(p.condition.stress-s0)}。`; }
+    case 'social':{ const m0=p.condition.mood,f0=p.condition.fitness,c0=p.relationships.coach; p.condition.mood=clamp(m0+8,0,100); p.condition.fitness=clamp(f0-3,0,100); p.relationships.coach=clamp(c0+1,0,100); return `和队友出去玩：心情${signed(p.condition.mood-m0)}，教练关系${signed(p.relationships.coach-c0)}，体能${signed(p.condition.fitness-f0)}。`; }
+    case 'gym':{ const st0=p.attrs.strength,en0=p.attrs.stamina,f0=p.condition.fitness; p.attrs.strength=clamp(st0+0.03*GROWTH_RATE,1,20); p.attrs.stamina=clamp(en0+0.015*GROWTH_RATE,1,20); p.condition.fitness=clamp(f0-5,0,100); return `健身房：力量${signed(p.attrs.strength-st0)}，耐力${signed(p.attrs.stamina-en0)}，体能${signed(p.condition.fitness-f0)}。`; }
     case 'study':{ const d0=p.attrs.decisions,po0=p.attrs.positioning,m0=p.condition.mood; p.attrs.decisions=clamp(d0+0.02*GROWTH_RATE,1,20); p.attrs.positioning=clamp(po0+0.02*GROWTH_RATE,1,20); p.condition.mood=clamp(m0-2,0,100); return `学战术录像：决断${signed(p.attrs.decisions-d0)}，位置感${signed(p.attrs.positioning-po0)}，心情${signed(p.condition.mood-m0)}。`; }
     case 'extra':{
-      p.condition.fitness=clamp(p.condition.fitness-15,0,100);
+      p.condition.fitness=clamp(p.condition.fitness-9,0,100);
       const g=pick(POSITIONS[p.position].core);
-      const a0=p.attrs[g], f0=p.condition.fitness+15;
+      const a0=p.attrs[g], f0=p.condition.fitness+9;
       p.attrs[g]=clamp(a0+0.04*GROWTH_RATE*talentMod,1,20);
       return `加练一小时：${ATTR_NAMES[g]}${signed(p.attrs[g]-a0)}，体能${signed(p.condition.fitness-f0)}。`;
     }
@@ -9352,7 +9537,7 @@ function advanceDay(){
   // Round 53：剧情阶段每周检测一次（内部按周去重），异常不得阻断日推进
   try{ p2StoryTick(p); }catch(e){ diagSoft('WEEK_STORY', e); }
   if(p){
-    p.condition.fitness=clamp(p.condition.fitness+(p.talents.includes('fast_recover')?8:5),0,100);
+    p.condition.fitness=clamp(p.condition.fitness+(p.talents.includes('fast_recover')?13:10),0,100);
     p.condition.morale=clamp(p.condition.morale+moraleDailyDelta(p)+p2FamilyMoraleBonus(p),0,100); // Round 68：基础模型改均值回归；家庭线改为削减负向扣分
     p.condition.sharpness=clamp(p.condition.sharpness-2,0,100);
   }
@@ -20619,7 +20804,7 @@ function resolveScene(i,forced,token){
     if(option.failSubbed){ effects.subbed=true; }
   }
   // 体力消耗
-  let fitCost=(option.difficulty||0)*0.5+2;
+  let fitCost=(option.difficulty||0)*0.35+1.2;
   const tacDef=MATCH_TACTICS[m.tactics];
   if(tacDef&&isFinite(tacDef.fitness)) fitCost*=tacDef.fitness;
   // 高原球场：同样的跑动要付出更多体能
@@ -21210,6 +21395,7 @@ function endMatch(){
   addHighlight(m,'final',played?`终场 ${m.score.home}-${m.score.away}，你获评 ${rating} 分`:`终场 ${m.score.home}-${m.score.away}，你未获得出场机会`);
   if(played&&(m.highlights||[]).filter(h=>h.type!=='final').length<3) addHighlight(m,'rating',`你本场评分 ${rating}，${result}`);
   logMatchRecord(p,m,rating);
+  try{ cardMaybeMatchDrop(p,m); }catch(e){ diagSoft('CARD_DROP',e); }
   if(typeof p2LockerMatch==='function') p2LockerMatch(p,m,played,rating,won);
   const tacticResult=played?applyTacticResult(p,m,rating):null;
   p2RivalTryEstablish(p,m,won,drew);
@@ -21230,8 +21416,8 @@ function endMatch(){
   updateSquadRank(p);
   // 未出场（0分钟）的替补不消耗比赛体能，也不该靠"看球"提升锐利度
   if(played){
-    let fitCost=25;
-    if(m.cup) fitCost=10;
+    let fitCost=14;
+    if(m.cup) fitCost=6;
     if(p.talents.includes('fast_recover')) fitCost*=0.8;
     if(p.talents.includes('perpetual')) fitCost*=0.75;
     fxBump(p,'condition.fitness',-fitCost,60,0,100);
@@ -21628,11 +21814,11 @@ function settleSimulatedMatch(m){
     if(m.cup) finishCupMatch(m); else finishSeasonRound(m);
   }
   // 体能与手打路径保持同一规则，避免跳过比赛变成低成本选择
-  let fitCost=25;
-  if(m.cup) fitCost=10;
+  let fitCost=14;
+  if(m.cup) fitCost=6;
   if(p.talents.includes('fast_recover')) fitCost*=0.8;
   if(p.talents.includes('perpetual')) fitCost*=0.75;
-  if(!played) fitCost=2;
+  if(!played) fitCost=1;
   fxBump(p,'condition.fitness',-fitCost,60,0,100);
   // 跳过/文字直播同样有受伤风险：与手打独立受伤场景共用同一概率模型，避免跳过成为零伤病捷径
   if(played&&!m.friendly&&!p.injury&&Math.random()*100<matchInjuryChance(p,m)){
@@ -21682,6 +21868,7 @@ function settleSimulatedMatchTail(p,m,played,simRating){
   // 未出场不保留单场数据，避免比赛记录里出现一块全零的数据面板
   if(!played){ m.stats=null; m.highlights=[]; }
   logMatchRecord(p,m,simRating);
+  try{ cardMaybeMatchDrop(p,m); }catch(e){ diagSoft('CARD_DROP',e); }
   // 跳过/文字直播同样生成赛后评价，休闲玩家也能看到各方声音
   const vEntry=addVoiceEntry('match',{m:m,rating:simRating,played:!!played});
   if(vEntry){
@@ -22031,6 +22218,11 @@ function p2MomentsPlay(m,p,cb){
   // Round 74：每场只进一次；次数/去重的唯一事实源在此建立，杜绝二次进入叠出第 4 拍
   if(m.__momentsDone) return cb();
   m.__momentsDone=1; m.matchMoments={used:{},n:0}; m.momentCount=0;
+  // R374：未出场（0 分钟）不参与临场抉择；模拟跳过/文字直播直接结算
+  if(m.playerMinutes!==undefined&&Number(m.playerMinutes)<=0){
+    p2MomentsFinalize(p,m);
+    return cb();
+  }
   const mode=p2MomentMode(p);
   // 无人值守（?dev=1 探针/批量回归）不弹卡也不改数据，避免停摆等待交互；
   // 显式设置 Game.p2MomentAuto/Force 的平衡探针仍走下面的强制分支。
@@ -23906,7 +24098,7 @@ function signFreeAgent(i){
   if(nf) p.clubFinances={budget:nf.budget,netSpend:0,finYear:Game.date.year};
   p2Ensure(p); p2RefreshNpcWorld(p); p2InitClubStory(p);
   resetSeasonStatsAfterClubChange(p);
-  Game.season=null; ensureSeason(true);
+  rebuildSeasonAfterClubChange();
   Game.cup=null; Game.cup2=null; Game.cup3=null; Game.superCup=null; Game.pendingSuperCup=null; Game.cupsClosedYear=null; ensureCups();
   Game.log.unshift(`[${dateStr()}] 🤝 你以自由球员身份加盟${o.club.name}，周薪¥${o.wage.toLocaleString()}。`);
   showToast(`加盟${o.club.name}！`,'success');
@@ -23937,7 +24129,7 @@ function acceptLoanBuyout(){
   p2Ensure(p); p2RefreshNpcWorld(p); p2InitClubStory(p);
   // 买断是留在同一家俱乐部，上赛季拿到的洲际赛事资格继续有效
   resetSeasonStatsAfterClubChange(p,true);
-  Game.season=null; ensureSeason(true);
+  rebuildSeasonAfterClubChange();
   Game.cup=null; Game.cup2=null; Game.cup3=null; Game.superCup=null; Game.pendingSuperCup=null; Game.cupsClosedYear=null; ensureCups();
   Game.log.unshift(`[${dateStr()}] 🔁 ${b.club.name}激活买断条款，你正式转会加盟。`);
   showToast('买断完成','success');
@@ -23955,7 +24147,7 @@ function rejectLoanBuyout(){
   p.clubFinances=p.clubFinances||{}; p.clubFinances.budget=Math.round(backLvl*500000);
   p.facilities=p.facilities||{}; p.facilities.training=clamp(1+Math.floor((backLvl-40)/12),1,5);
   resetSeasonStatsAfterClubChange(p);
-  Game.season=null; ensureSeason(true);
+  rebuildSeasonAfterClubChange();
   Game.cup=null; Game.cup2=null; Game.cup3=null; Game.superCup=null; Game.pendingSuperCup=null; Game.cupsClosedYear=null; ensureCups();
   Game.log.unshift(`[${dateStr()}] 🔁 你拒绝买断，返回${b.parent.name}。`);
   showToast(`返回${b.parent.name}`,'success');
@@ -24560,7 +24752,7 @@ function acceptTransfer(i){
   p.transferNegotiation=null;
   Game.transferOffers=null;
   resetSeasonStatsAfterClubChange(p);
-  Game.season=null; ensureSeason(true);
+  rebuildSeasonAfterClubChange();
   Game.cup=null; Game.cup2=null; Game.cup3=null; Game.superCup=null; Game.pendingSuperCup=null; Game.cupsClosedYear=null; ensureCups();
   Game.log.unshift(offer.loan
     ?`[${dateStr()}] 🔁 你租借加盟${offer.club.name}，租期一年，周薪¥${offer.wage.toLocaleString()}。`
@@ -26550,6 +26742,7 @@ function triggerAwardCeremony(award,meta){
     recordHonour(p,award,{cat:honourCategory(award),name:a.title,team:p.stats.club.name,year:Game.date.year,seasonYear:seasonYear});
     immersiveEnsure(p).immersive.awardLog.unshift({year:Game.date.year,title:a.title});
     if(p.immersive.awardLog.length>20) p.immersive.awardLog.length=20;
+    try{ cardAwardDrop(p,a.title,award); }catch(e){ diagSoft('CARD_AWARD',e); }
   }
   fxBump(p,'reputation',a.rep,0,0,100);
   fxBump(p,'fanApproval',a.fan,50,0,100);
@@ -30964,7 +31157,7 @@ function trainingFitnessStrip(p){
     ⚠️ 体能 ${fit}/100 偏低：今天仍可训练，但受伤风险上升（体能<40 再 ×1.5，<25 再 ×1.4）。
     ${fit<25?'这个体能不建议上强度，先恢复更稳。':'建议把强度调到「正常完成」，或先做恢复训练。'}
     ${trained?'今天已经练过一次，恢复训练也要等明天。':''}
-    ${(!trained&&actionsLeft(p)>0)?`<div style="margin-top:6px;"><button class="btn secondary" onclick="doTraining('recovery','normal')">🧘 先做恢复训练（体能 +10 · 锐利度 +3）</button></div>`:''}
+    ${(!trained&&actionsLeft(p)>0)?`<div style="margin-top:6px;"><button class="btn secondary" onclick="doTraining('recovery','normal')">🧘 先做恢复训练（体能 +14 · 锐利度 +3）</button></div>`:''}
   </div>`;
 }
 function trainingLoadCard(p){
@@ -30983,15 +31176,15 @@ function trainingLoadCard(p){
   </div>`;
 }
 const TRAINING_TYPES={
-  fitness:{name:'体能训练',attrs:['stamina','naturalFitness','strength'],focus:['stamina','naturalFitness'],gain:0.15,cost:-15,injury:3},
-  strength:{name:'力量训练',attrs:['strength','stamina','jumpingReach'],focus:['strength','jumpingReach'],gain:0.12,cost:-12,injury:2},
-  technique:{name:'技术训练',attrs:['dribbling','firstTouch','passing','technique'],focus:['dribbling','firstTouch','technique'],gain:0.18,cost:-10,injury:1},
-  tactical:{name:'战术训练',attrs:['offTheBall','positioning','decisions','teamwork'],focus:['offTheBall','positioning','decisions'],gain:0.10,cost:-8,injury:0},
-  shooting:{name:'射门训练',attrs:['finishing','longShots','technique'],focus:['finishing','longShots'],gain:0.16,cost:-10,injury:1},
-  defending:{name:'防守训练',attrs:['tackling','marking','heading'],focus:['tackling','marking'],gain:0.15,cost:-12,injury:2},
-  goalkeeping:{name:'门将训练',attrs:['reflexes','oneOnOnes','handling','aerialReach'],focus:['reflexes','oneOnOnes','handling'],gain:0.15,cost:-10,injury:1},
-  setPieces:{name:'定位球训练',attrs:['freeKicks','corners','penalties','crossing'],focus:['freeKicks','corners','penalties'],gain:0.14,cost:-8,injury:0},
-  recovery:{name:'恢复训练',attrs:[],focus:[],gain:0,cost:10,injury:-2}
+  fitness:{name:'体能训练',attrs:['stamina','naturalFitness','strength'],focus:['stamina','naturalFitness'],gain:0.15,cost:-9,injury:3},
+  strength:{name:'力量训练',attrs:['strength','stamina','jumpingReach'],focus:['strength','jumpingReach'],gain:0.12,cost:-7,injury:2},
+  technique:{name:'技术训练',attrs:['dribbling','firstTouch','passing','technique'],focus:['dribbling','firstTouch','technique'],gain:0.18,cost:-6,injury:1},
+  tactical:{name:'战术训练',attrs:['offTheBall','positioning','decisions','teamwork'],focus:['offTheBall','positioning','decisions'],gain:0.10,cost:-5,injury:0},
+  shooting:{name:'射门训练',attrs:['finishing','longShots','technique'],focus:['finishing','longShots'],gain:0.16,cost:-6,injury:1},
+  defending:{name:'防守训练',attrs:['tackling','marking','heading'],focus:['tackling','marking'],gain:0.15,cost:-7,injury:2},
+  goalkeeping:{name:'门将训练',attrs:['reflexes','oneOnOnes','handling','aerialReach'],focus:['reflexes','oneOnOnes','handling'],gain:0.15,cost:-6,injury:1},
+  setPieces:{name:'定位球训练',attrs:['freeKicks','corners','penalties','crossing'],focus:['freeKicks','corners','penalties'],gain:0.14,cost:-5,injury:0},
+  recovery:{name:'恢复训练',attrs:[],focus:[],gain:0,cost:14,injury:-2}
 };
 // R178：把「本周课题」的口径搬到训练页与周计划上——玩家要能一眼看出今天练哪个项目能推进课题
 function p2TaskTrainHint(type){
@@ -31030,7 +31223,7 @@ function showTrainingMenu(){
       <p style="color:#94a3b8;font-size:12px;margin:0 0 8px;">今日剩余行动 ${actionsLeft(p)}/${ACTIONS_PER_DAY} 次</p>
       <div class="card talent-card" ${doneToday?'':'onclick="doTraining(\'recovery\',\'normal\')"'}>
         <div class="talent-name">恢复训练${doneToday?' ✅':''}</div>
-        <div class="talent-desc">${doneToday?'今日训练已完成，明天继续':'拉伸、理疗与慢跑，恢复体能 | 体能+10，锐利度+3'}</div>
+        <div class="talent-desc">${doneToday?'今日训练已完成，明天继续':'拉伸、理疗与慢跑，恢复体能 | 体能+14，锐利度+3'}</div>
       </div>
       <button class="btn secondary" onclick="navBack()">返回</button>`);
     return;
@@ -31098,9 +31291,9 @@ function showTrainingMenu(){
 }
 // 三档训练强度
 const TRAINING_INTENSITY={
-  full:{name:'全力以赴',gain:1.8,cost:1.2,injury:1.5,coach:2,prof:1,sharp:4,desc:'成长×1.8，体能消耗×1.2，伤病风险×1.5，教练信任+2'},
+  full:{name:'全力以赴',gain:1.8,cost:1.1,injury:1.5,coach:2,prof:1,sharp:4,desc:'成长×1.8，体能消耗×1.1，伤病风险×1.5，教练信任+2'},
   normal:{name:'正常完成',gain:1,cost:1,injury:1,coach:1,prof:0,sharp:3,desc:'标准成长与消耗，教练信任+1'},
-  lazy:{name:'摸鱼划水',gain:0.3,cost:0.5,injury:0,coach:-3,prof:-1,sharp:1,desc:'成长×0.3，消耗减半，教练信任-3，职业素养-1'}
+  lazy:{name:'摸鱼划水',gain:0.3,cost:0.35,injury:0,coach:-3,prof:-1,sharp:1,desc:'成长×0.3，消耗大幅减少，教练信任-3，职业素养-1'}
 };
 function showTrainingIntensity(type){
   const t=TRAINING_TYPES[type]; if(!t){ showTrainingMenu(); return; }
@@ -31110,7 +31303,7 @@ function showTrainingIntensity(type){
   if(actionsLeft(p)<=0) return trainingBlocked('actions',type);
   const fit=Math.round(Number(p.condition&&p.condition.fitness)||0);
   const canRecover=type!=='recovery'&&!p.injury&&p.trainedDay!==dateStr()&&actionsLeft(p)>0&&fit<95;
-  const fitNote=fit<60?`<div class="mini-note" style="border:1px solid #fbbf2466;border-radius:8px;padding:8px 10px;line-height:1.7;">当前体能 ${fit}/100。全力以赴消耗约 ${Math.abs(Math.round(t.cost*1.2))}，练完约 ${fit-Math.abs(Math.round(t.cost*1.2))}；体能越低，训练中受伤概率越高。${fit<30?'已经进入危险区，建议先恢复。':''}</div>`:'';
+  const fitNote=fit<60?`<div class="mini-note" style="border:1px solid #fbbf2466;border-radius:8px;padding:8px 10px;line-height:1.7;">当前体能 ${fit}/100。全力以赴消耗约 ${Math.abs(Math.round(t.cost*1.1))}，练完约 ${fit-Math.abs(Math.round(t.cost*1.1))}；体能越低，训练中受伤概率越高。${fit<30?'已经进入危险区，建议先恢复。':''}</div>`:'';
   const html=Object.entries(TRAINING_INTENSITY).map(([k,v])=>{
     const cost=Math.round(t.cost*v.cost);
     return `<div class="card talent-card" onclick="doTraining('${type}','${k}')">
@@ -31121,7 +31314,7 @@ function showTrainingIntensity(type){
   }).join('');
   render(`<h2>🏋️ ${t.name}</h2>
     <p style="color:#94a3b8;font-size:13px;">${trainingWindowNote(type,p.age)} · 主升 ${(t.focus||[]).map(a=>ATTR_NAMES[a]).join('、')||'恢复体能'}。教练组在看着你，选择今天的投入程度。</p>${fitNote}${html}
-    ${canRecover&&fit<60?`<button class="btn" onclick="doTraining('recovery','normal')">🧘 先做恢复训练（体能 +10 · 锐利度 +3）</button>`:''}
+    ${canRecover&&fit<60?`<button class="btn" onclick="doTraining('recovery','normal')">🧘 先做恢复训练（体能 +14 · 锐利度 +3）</button>`:''}
     <button class="btn secondary" onclick="showTrainingMenu()">返回</button>`);
 }
 // 训练核心：手动训练与周计划共用同一套掷点、成长、消耗与伤病逻辑
@@ -31253,12 +31446,12 @@ function trainingBlocked(reason,type){
   const info={
     trained:{title:'今天已经练过了',why:`每天只能完成 1 次训练（计划训练、手动训练、恢复训练共用次数），所以这堂「${tName}」没有生效。`,tips:['点「推进一天」到明天，训练次数会重置。','休息和饮食不占训练次数，今天还能用它补状态。']},
     actions:{title:'今天的行动力用完了',why:`今日行动 ${actionsLeft(p)}/${ACTIONS_PER_DAY}，训练与小游戏各占 1 次。这堂「${tName}」没有开始，也没有扣除体能。`,tips:['点「推进一天」，行动力会重置。','休息和饮食不占行动力，今天还能用它补状态。','想省行动力时，把训练安排进周计划，按天自动执行。']},
-    tired:{title:'体能太低，这堂课被拦下了',why:`当前体能 ${fit}/100，完成「${tName}」会跌破 10，系统不让你硬上。`,tips:['先做恢复训练：体能 +10、锐利度 +3，还能降本周负荷。','体能 15 以上可以换个更低的强度硬撑一次；低于 15 只能先恢复。','体能低于 40 时训练受伤概率额外 ×1.5，别硬撑。']},
+    tired:{title:'体能太低，这堂课被拦下了',why:`当前体能 ${fit}/100，完成「${tName}」会跌破 10，系统不让你硬上。`,tips:['先做恢复训练：体能 +14、锐利度 +3，还能降本周负荷。','体能 15 以上可以换个更低的强度硬撑一次；低于 15 只能先恢复。','体能低于 40 时训练受伤概率额外 ×1.5，别硬撑。']},
     injured:{title:'伤病期间只能恢复',why:`你正在养伤（${(p.injury&&p.injury.type)||'伤病'}），普通训练会加重伤情。`,tips:['做恢复训练，按恢复周期回归。','推进一天，等伤病天数走完。']},
     military:{title:'服役期间无法训练',why:'你正在军营服役，俱乐部的训练课不对外开放。',tips:['军营加练会在推进日期时自动结算。']},
     invalid:{title:'这个训练项目不可用',why:'当前位置或状态无法进行该项目的训练。',tips:['返回训练菜单，选择当前位置可用的项目。']}
   }[reason]||{title:'训练没有开始',why:'当前状态不满足训练条件。',tips:['返回训练菜单查看本周负荷与体能。']};
-  const recoverBtn=canRecover?`<button class="btn" onclick="doTraining('recovery','normal')">🧘 恢复训练（体能 +10 · 锐利度 +3）</button>`:'';
+  const recoverBtn=canRecover?`<button class="btn" onclick="doTraining('recovery','normal')">🧘 恢复训练（体能 +14 · 锐利度 +3）</button>`:'';
   const intensityBtn=(reason==='tired'&&TRAINING_TYPES[type]&&fit>=15)?`<button class="btn secondary" onclick="showTrainingIntensity('${type}')">🎚️ 换个强度</button>`:'';
   render(`<h2>🏋️ ${info.title}</h2>
     <div class="card" style="border-color:rgba(251,191,36,.45);">
@@ -36237,7 +36430,7 @@ function switchClubForced(name,leagueKey,level){
   p.fanApproval=35; p.relationships.coach=45;
   p2Ensure(p); p2RefreshNpcWorld(p); p2InitClubStory(p);
   resetSeasonStatsAfterClubChange(p);
-  Game.season=null; ensureSeason(true);
+  rebuildSeasonAfterClubChange();
   Game.cup=null; Game.cup2=null; Game.cup3=null; Game.superCup=null; Game.pendingSuperCup=null; Game.cupsClosedYear=null; ensureCups();
 }
 function euroAdaptWeekly(p){
@@ -51273,7 +51466,7 @@ function joinSaudiClub(p){
     p.fanApproval=32; p.relationships.coach=50; fxBump(p,'reputation',3,0,0,100);
     p2Ensure(p); p2RefreshNpcWorld(p); p2InitClubStory(p);
     resetSeasonStatsAfterClubChange(p);
-    Game.season=null; ensureSeason(true);
+    rebuildSeasonAfterClubChange();
     Game.cup=null; Game.cup2=null; Game.cup3=null; Game.superCup=null; Game.pendingSuperCup=null; Game.cupsClosedYear=null; ensureCups();
     Game.log.unshift(`[${dateStr()}] 💰 你正式转会至${target.name}，周薪¥${wage.toLocaleString()}，合同3年。`);
     showToast(`加盟${target.name}`,'success');
@@ -59096,9 +59289,13 @@ function updateDock(){
   // 剧情/比赛/小游戏/颁奖等必须处理的场景里隐藏快捷栏，避免压住页面底部按钮
   const viewOk=__renderView==='main'||String(__renderView||'').startsWith('hub');
   // 主界面/中心页即使还挂着比赛日或剧情标记也显示底栏：手机端否则会在赛后一直看不到快捷栏
-  const show=!!Game.player && Game.screen!=='menu' && !autoRun && (viewOk||!hasBlockingScene());
+  const show=!!Game.player && Game.screen!=='menu' && !autoRun && __renderView!=='onboard' && (viewOk||!hasBlockingScene());
   d.classList.toggle('show',show);
   document.body.classList.toggle('has-dock',show);
+  // R370：训练/比赛等没有 view 标记的页面用临时 tab 记录，其余按当前视图推导
+  const sel=Game.__dockTab||(__renderView==='main'?'main':String(__renderView||'').startsWith('hub:system')?'system':'');
+  const btns=d.querySelectorAll('.dock-btn[data-dock]');
+  for(let i=0;i<btns.length;i++) btns[i].classList.toggle('active',btns[i].getAttribute('data-dock')===sel);
 }
 // 是否有必须处理完才能离开的场景（剧情/比赛/小游戏/颁奖等）
 function hasBlockingScene(){
@@ -59106,7 +59303,7 @@ function hasBlockingScene(){
     Game.p2PressEvent||Game.p2SocialEvent||Game.currentEvent||Game.seasonStoryScene||Game.fanScene||
     Game.immersiveScene||Game.pendingMentor||Game.mentorGradScene||Game.p2CoachNews||Game.p2EndorseOffer||
     Game.p2MediaScene||Game.p2CaptainScene||Game.youthCoachScene||Game.pendingRenewal||
-    Game.pendingFreeAgent||Game.pendingScandal||Game.matchDay||Game.storyQte||Game.touchQte||Game.penaltyData||
+    Game.pendingFreeAgent||Game.pendingScandal||Game.matchDay||Game.storyQte||Game.touchQte||Game.penaltyData||__cardFxEl||
     (Game.player&&Game.player.p2Story&&(!!Game.player.p2Story.current||!!Game.player.p2Story.lock||!!Game.player.p2Story.lastResult)));
 }
 function dockGuard(){
@@ -59117,6 +59314,7 @@ function dockGuard(){
 }
 function dockGo(tab){
   if(!Game.player||!dockGuard()) return;
+  Game.__dockTab=tab;
   if(tab==='main'){
     if(__renderView==='main'){ dockTop(); return; }
     showMain(); return;
@@ -59125,10 +59323,12 @@ function dockGo(tab){
 }
 function dockTraining(){
   if(!Game.player||!dockGuard()) return;
+  Game.__dockTab='training';
   showTrainingMenu();
 }
 function dockMatch(){
   if(!Game.player||!dockGuard()) return;
+  Game.__dockTab='match';
   const m=Game.currentMatch;
   if(Game.matchDay&&m&&!m.over&&(!m.sceneIdx||m.sceneIdx<=0)) showMatchDayScreenFromMeal();
   else showCalendar();
@@ -59160,11 +59360,13 @@ function render(html, view){
     stopAutoAdvance();
   }
   const prevView=__renderView;
+  if(prevView&&String(prevView).startsWith('cards:')){ try{ cardCollectionCleanup(); }catch(e){/*静默:界面*/} }
   const prevScroll=window.scrollY||window.pageYOffset||0;
   // 记录主界面、各 hub，以及会原地重绘的页面（战术室/训练计划）的滚动位置
-  const keepView=v=>!!v&&(v==='main'||String(v).startsWith('hub:')||v==='training:plan'||v==='tactics:room');
+  const keepView=v=>!!v&&(v==='main'||String(v).startsWith('hub:')||String(v).startsWith('cards:')||v==='training:plan'||v==='tactics:room');
   if(prevView && prevView!=='menu' && (keepView(prevView)||prevView===view)) __viewScroll[prevView]=prevScroll;
   __renderView=view||null;
+  if(view==='main'||String(view||'').startsWith('hub:')) Game.__dockTab=null;
   // R118：强上下文页面（替补席/比赛中/赛后等）按屏隔离。
   // toast 挂在 body 上，不会随 screenContainer 替换而消失，跨屏提示会像历史文案一样残留。
   const __strongView=typeof view==='string'&&(view.indexOf('match:')===0||view.indexOf('post:')===0);
@@ -59187,7 +59389,8 @@ function render(html, view){
   $('screenContainer').innerHTML=html;
   // 页面整块替换后焦点会掉回 body，把焦点交给新页面标题，键盘与读屏用户才能感知跳转
   const __title=$('screenContainer').querySelector('h2');
-  if(__title){
+  // R371：首屏主菜单不做标题聚焦（focus 会强制同步排版）；页面内跳转仍保留无障碍聚焦
+  if(__title && prevView){
     __title.setAttribute('tabindex','-1');
     try{ __title.focus({preventScroll:true}); }catch(e){ __title.focus(); }
   }
@@ -59205,6 +59408,7 @@ function render(html, view){
     requestAnimationFrame(()=>{ try{ window.scrollTo(0,y); }catch(e){/*静默:浏览器*/} });
   }
   updateDock();
+  if(view==='main'){ try{ cardMaybeShowDropFx(); }catch(e){ diagSoft('CARD_FX',e); } }
 }
 function backToMenu(){ saveGame(undefined,true); showMenu(); }
 // 创建流程补看：静态说明页，快速开局后也能随时回顾完整的 8 步创建
@@ -66789,6 +66993,380 @@ $('headerDate').textContent=dateStr();
 updateSfxBtn();
 // R148 刷新兜底：带 #界面 重新打开时，如果存在存档就直接接回最近的进度，而不是把玩家丢回主菜单。
 // 只做两件事：读最近的槽位、回到主界面。不替玩家推进任何日期，也不做任何选择。
+// ===================== R372 球星卡收藏 =====================
+// 卡表由 tools/build.js 在构建时注入；source 直开时为空数组，收藏页显示 0/0，不影响游戏。
+/*CARD_META_START*/var CARD_META=[];/*CARD_META_END*/
+var CARD_META_MAP=null;
+var CARD_RARITY_INFO={
+  rare:{label:'球星',color:'#7dd3fc',glow:'125,211,252',shards:20},
+  epic:{label:'巨星',color:'#c084fc',glow:'192,132,252',shards:35},
+  legend:{label:'传奇',color:'#ffd166',glow:'255,209,102',shards:60}
+};
+var CARD_EXCHANGE_COST=300;
+var __cardFilter='all';
+var __cardObserver=null;
+var __cardArtURLs=new Map();
+var __cardArtOrder=[];
+var __cardFxTimer=null;
+var __cardFxEl=null;
+
+function cardMetaMap(){
+  if(!CARD_META_MAP){
+    CARD_META_MAP={};
+    (CARD_META||[]).forEach(function(x){ CARD_META_MAP[x[0]]={id:x[0],name:x[1],rarity:x[2]||'rare'}; });
+  }
+  return CARD_META_MAP;
+}
+function cardInfo(id){ return cardMetaMap()[id]||null; }
+function cardRarityOf(id){ const i=cardInfo(id); return (i&&i.rarity)||'rare'; }
+function cardRarityInfo(id){ return CARD_RARITY_INFO[cardRarityOf(id)]||CARD_RARITY_INFO.rare; }
+function cardTotal(){ return (CARD_META||[]).length; }
+function cardEnsure(p){
+  if(!p) return null;
+  if(!p.cards||typeof p.cards!=='object'||Array.isArray(p.cards)) p.cards={};
+  const c=p.cards;
+  if(!c.owned||typeof c.owned!=='object'||Array.isArray(c.owned)) c.owned={};
+  if(typeof c.shards!=='number'||!isFinite(c.shards)) c.shards=0;
+  if(typeof c.drops!=='number'||!isFinite(c.drops)) c.drops=0;
+  if(typeof c.dupes!=='number'||!isFinite(c.dupes)) c.dupes=0;
+  if(typeof c.giftSeason!=='string') c.giftSeason='';
+  if(typeof c.giftMatches!=='number'||!isFinite(c.giftMatches)) c.giftMatches=0;
+  return c;
+}
+// R374：赛季福利的赛季键。优先用当前联赛赛季年，无赛季时退回日历年；
+// 转会/跨联赛重建赛季后按目标联赛自己的赛季年重新计前三场。
+function cardSeasonGiftKey(){
+  const s=Game.season;
+  if(s&&Number(s.year)) return 'S'+s.year;
+  return 'Y'+((Game.date&&Game.date.year)||0);
+}
+function cardOwnedCount(p){
+  const c=cardEnsure(p); let n=0;
+  if(c) Object.keys(c.owned).forEach(function(k){ if(Number(c.owned[k])>0) n++; });
+  return n;
+}
+function cardPickRandom(onlyUnowned){
+  const c=cardEnsure(Game.player); if(!c) return null;
+  const pool=(CARD_META||[]).filter(function(x){ return !onlyUnowned||!(Number(c.owned[x[0]])>0); });
+  if(!pool.length) return null;
+  const weights={rare:62,epic:26,legend:12};
+  let total=0;
+  pool.forEach(function(x){ total+=weights[x[2]]||1; });
+  let r=Math.random()*total;
+  for(let i=0;i<pool.length;i++){
+    r-=weights[pool[i][2]]||1;
+    if(r<=0) return pool[i][0];
+  }
+  return pool[pool.length-1][0];
+}
+function cardAddDrop(p,reason,opts){
+  const c=cardEnsure(p); if(!c) return null;
+  const id=cardPickRandom(!!(opts&&opts.onlyUnowned));
+  if(!id) return null;
+  const info=cardInfo(id)||{id:id,name:id,rarity:'rare'};
+  const owned=Number(c.owned[id])||0;
+  const dup=owned>0;
+  let shards=0;
+  if(dup){
+    c.owned[id]=owned+1;
+    shards=(CARD_RARITY_INFO[info.rarity]||CARD_RARITY_INFO.rare).shards;
+    c.dupes++;
+    c.shards+=shards;
+  }else{
+    c.owned[id]=1;
+  }
+  c.drops++;
+  const item={id:id,dup:dup,shards:shards,rarity:info.rarity,reason:reason||'match',at:Date.now()};
+  Game.pendingCardDrops=Game.pendingCardDrops||[];
+  Game.pendingCardDrops.push(item);
+  try{ saveGame(undefined,true); }catch(e){/*静默:存储*/}
+  return item;
+}
+// 平常比赛：正式比赛、实际出场，5% 掉落；同一场只 roll 一次
+// R374：每个赛季前三场正式比赛必得一张（无论是否出场），作为赛季福利
+function cardMaybeMatchDrop(p,m){
+  if(!p||!m||m.friendly) return;
+  const played=(m.playerMinutes===undefined||Number(m.playerMinutes)>0);
+  if(m.__cardDropRolled) return;
+  m.__cardDropRolled=true;
+  const c=cardEnsure(p); if(!c) return;
+  const giftKey=cardSeasonGiftKey();
+  if(c.giftSeason!==giftKey){ c.giftSeason=giftKey; c.giftMatches=0; }
+  c.giftMatches=(Number(c.giftMatches)||0)+1;
+  if(c.giftMatches<=3){ cardAddDrop(p,'gift'); return; }
+  if(!played) return;
+  if(Math.random()<0.05) cardAddDrop(p,'match');
+}
+// 夺冠 / 金球奖：必得一张。用展示标题判断冠军，避免把世界杯金球奖误算成冠军。
+function cardAwardDrop(p,title,award){
+  const t=String(title||'');
+  const teamTitle=(typeof TEAM_HONOUR_KEYS!=='undefined')&&TEAM_HONOUR_KEYS.has(award);
+  const isTitle=/冠军|金牌/.test(t)||(teamTitle&&!/银牌|铜牌|预选|资格/.test(t));
+  const isBallon=award==='ballon_dor';
+  if(!isTitle&&!isBallon) return;
+  const item=cardAddDrop(p,isBallon?'ballon':'title');
+  if(item) item.label=t;
+}
+function cardReasonText(reason){
+  return reason==='title'?'夺冠奖励':reason==='ballon'?'金球奖奖励':reason==='exchange'?'碎片兑换':reason==='gift'?'赛季福利':reason==='match'?'赛后掉落':'奖励';
+}
+
+// ---------- 卡图：单个后置 text/plain 数据块 → 首次使用时建索引 → Blob URL → 按需解码 ----------
+// 不用 199 个 <script>：实测 199 个节点会把首屏第一次绘制拖到 ~490ms；单文本块约 ~100ms。
+var __cardArtMap=null;
+function cardArtData(id){
+  if(!__cardArtMap){
+    __cardArtMap={};
+    const el=document.getElementById('cardArtBlob');
+    if(el){
+      const lines=String(el.textContent||'').split('\n');
+      for(let i=0;i<lines.length;i++){
+        const line=lines[i];
+        if(!line) continue;
+        const p=line.indexOf(':');
+        if(p>0) __cardArtMap[line.slice(0,p)]=line.slice(p+1);
+      }
+    }
+  }
+  return __cardArtMap[id]||'';
+}
+function cardArtURL(id){
+  if(__cardArtURLs.has(id)){
+    const i=__cardArtOrder.indexOf(id);
+    if(i>=0){ __cardArtOrder.splice(i,1); __cardArtOrder.push(id); }
+    return Promise.resolve(__cardArtURLs.get(id));
+  }
+  const b64=cardArtData(id);
+  if(!b64) return Promise.reject(new Error('missing card art '+id));
+  try{
+    const bin=atob(b64);
+    const u8=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+    const url=URL.createObjectURL(new Blob([u8],{type:'image/avif'}));
+    __cardArtURLs.set(id,url); __cardArtOrder.push(id);
+    while(__cardArtOrder.length>240){
+      const old=__cardArtOrder.shift();
+      const u=__cardArtURLs.get(old);
+      if(u&&u!==url){ try{ URL.revokeObjectURL(u); }catch(e){/*静默:浏览器*/} }
+      __cardArtURLs.delete(old);
+    }
+    return Promise.resolve(url);
+  }catch(e){ return Promise.reject(e); }
+}
+function cardBindImg(img,id){
+  if(!img) return;
+  let alive=true;
+  cardArtURL(id).then(function(url){
+    if(!alive||!img.isConnected) return;
+    img.onload=function(){ img.classList.add('loaded'); img.onload=null; };
+    img.onerror=function(){ img.classList.add('loaded'); img.style.opacity='0'; img.onerror=null; };
+    img.src=url;
+    if(img.decode) img.decode().then(function(){ img.classList.add('loaded'); }).catch(function(){});
+  }).catch(function(){ if(alive){ img.classList.add('loaded'); img.style.opacity='0'; } });
+}
+
+// ---------- 收藏页 ----------
+function showCardCollection(filter){
+  const p=Game.player; if(!p) return showMenu();
+  if(filter) __cardFilter=filter;
+  const c=cardEnsure(p);
+  const total=cardTotal(), owned=cardOwnedCount(p), dupes=c.dupes||0, shards=c.shards||0, drops=c.drops||0;
+  const pct=total?Math.round(owned/total*100):0;
+  const cards=(CARD_META||[]).map(function(x){
+    const id=x[0], name=x[1], rarity=x[2]||'rare';
+    const n=Number(c.owned[id])||0;
+    const isOwned=n>0;
+    if(__cardFilter==='owned'&&!isOwned) return '';
+    if(__cardFilter==='missing'&&isOwned) return '';
+    const ri=CARD_RARITY_INFO[rarity]||CARD_RARITY_INFO.rare;
+    const label=isOwned?esc(name)+'，'+ri.label+'，拥有'+n+'张':'未收集，'+ri.label;
+    return '<button class="cc-slot r-'+rarity+(isOwned?' owned':' locked')+'" data-card="'+id+'" onclick="cardOpen(\''+id+'\')" aria-label="'+label+'">'
+      +'<span class="cc-frame"><span class="cc-art">'
+      +(isOwned?'<span class="cc-loading"></span><img alt="" decoding="async" data-card-img="'+id+'"><span class="cc-shine"></span>':'<span class="cc-lock"><b>?</b><span>'+ri.label+' · 未收集</span></span>')
+      +'</span></span>'
+      +'<span class="cc-name">'+(isOwned?esc(name):'？？？')+'</span>'
+      +'<span class="cc-meta"><span>#'+id+' · '+ri.label+'</span>'+(isOwned&&n>1?'<span class="dup">×'+n+'</span>':'')+'</span>'
+      +'</button>';
+  }).join('');
+  render('<div class="cc-hero">'
+      +'<span class="page-eyebrow">CARD COLLECTION</span>'
+      +'<h2>🃏 球星卡收藏</h2>'
+      +'<p class="cc-sub">每赛季前三场正式比赛必得一张；夺冠、金球奖必得一张；其余正式比赛赛后 5% 概率掉落。重复卡自动转化为碎片。</p>'
+      +'<div class="cc-stats">'
+        +'<div class="cc-stat"><b>'+owned+'<small> / '+total+'</small></b><span>已收集</span></div>'
+        +'<div class="cc-stat"><b>'+drops+'</b><span>累计掉落</span></div>'
+        +'<div class="cc-stat"><b>'+dupes+'</b><span>重复卡</span></div>'
+        +'<div class="cc-stat"><b>'+shards+'</b><span>碎片</span></div>'
+      +'</div>'
+      +'<div class="cc-progress"><i style="width:'+pct+'%"></i></div>'
+      +'<p class="cc-sub" style="margin-top:6px;">完成度 '+pct+'% · 碎片可兑换一张随机未收集卡（'+CARD_EXCHANGE_COST+' 碎片）</p>'
+    +'</div>'
+    +'<div class="cc-tools">'
+      +'<button class="btn '+(__cardFilter==='all'?'':'secondary')+'" onclick="showCardCollection(\'all\')">全部 '+total+'</button>'
+      +'<button class="btn '+(__cardFilter==='owned'?'':'secondary')+'" onclick="showCardCollection(\'owned\')">已收集 '+owned+'</button>'
+      +'<button class="btn '+(__cardFilter==='missing'?'':'secondary')+'" onclick="showCardCollection(\'missing\')">未收集 '+(total-owned)+'</button>'
+      +'<button class="btn secondary" onclick="cardExchange()" '+(shards<CARD_EXCHANGE_COST?'disabled':'')+'>🧩 碎片兑换 '+CARD_EXCHANGE_COST+'</button>'
+    +'</div>'
+    +'<div class="cc-grid" id="ccGrid">'+(cards||'<div class="cc-empty">这个筛选下还没有卡。</div>')+'</div>'
+    +(owned?'':'<div class="cc-empty">还没有球星卡。去赢下一座冠军，或者踢完一场正式比赛碰碰运气。</div>')
+    +'<button class="btn secondary" onclick="navBack()">返回</button>','cards:collection');
+  requestAnimationFrame(cardCollectionInit);
+}
+function cardCollectionInit(){
+  cardCollectionCleanup();
+  const grid=document.getElementById('ccGrid'); if(!grid) return;
+  const slots=grid.querySelectorAll('.cc-slot.owned');
+  function load(el){
+    if(el.__ccLoaded) return;
+    el.__ccLoaded=true;
+    cardBindImg(el.querySelector('[data-card-img]'),el.getAttribute('data-card'));
+  }
+  if(typeof IntersectionObserver!=='function'){
+    for(let i=0;i<slots.length;i++) load(slots[i]);
+    return;
+  }
+  __cardObserver=new IntersectionObserver(function(entries){
+    entries.forEach(function(en){ if(en.isIntersecting){ load(en.target); __cardObserver.unobserve(en.target); } });
+  },{rootMargin:'320px 0px'});
+  for(let i=0;i<slots.length;i++) __cardObserver.observe(slots[i]);
+}
+function cardCollectionCleanup(){
+  if(__cardObserver){ try{ __cardObserver.disconnect(); }catch(e){/*静默:界面*/} __cardObserver=null; }
+  const d=document.getElementById('ccDetail'); if(d&&d.parentNode) d.parentNode.removeChild(d);
+}
+function cardOpen(id){
+  const p=Game.player; if(!p) return;
+  const c=cardEnsure(p); const n=Number(c.owned[id])||0;
+  if(!n){ showToast('这张卡还没有收集到','info'); return; }
+  const info=cardInfo(id)||{id:id,name:id,rarity:'rare'};
+  const ri=CARD_RARITY_INFO[info.rarity]||CARD_RARITY_INFO.rare;
+  const old=document.getElementById('ccDetail'); if(old&&old.parentNode) old.parentNode.removeChild(old);
+  const el=document.createElement('div');
+  el.id='ccDetail'; el.className='cc-detail';
+  el.innerHTML='<div class="cc-detail-card" role="dialog" aria-modal="true" aria-label="'+esc(info.name)+'">'
+    +'<button class="cc-close" onclick="cardCloseDetail()" aria-label="关闭">✕</button>'
+    +'<img class="cc-detail-img" id="ccDetailImg" alt="">'
+    +'<div class="cc-detail-name">'+esc(info.name)+'</div>'
+    +'<div class="cc-detail-sub">#'+id+' · '+ri.label+' · 拥有 '+n+' 张</div>'
+    +'<div class="cc-detail-sub">'+(n>1?'重复获得已转化为碎片；再抽到会继续转化 '+ri.shards+' 碎片/张。':'重复获得会转化为 '+ri.shards+' 碎片/张。')+'</div>'
+    +'<div style="display:flex;gap:8px;margin-top:10px;"><button class="btn" onclick="cardCloseDetail()">收起</button></div>'
+    +'</div>';
+  el.addEventListener('click',function(ev){ if(ev.target===el) cardCloseDetail(); });
+  document.body.appendChild(el);
+  cardBindImg(document.getElementById('ccDetailImg'),id);
+}
+function cardCloseDetail(){ const d=document.getElementById('ccDetail'); if(d&&d.parentNode) d.parentNode.removeChild(d); }
+function cardExchange(){
+  const p=Game.player; if(!p) return;
+  const c=cardEnsure(p);
+  if(cardOwnedCount(p)>=cardTotal()){ showToast('已经集齐全部球星卡','success'); return; }
+  if(c.shards<CARD_EXCHANGE_COST){ showToast('碎片不足，还需要 '+(CARD_EXCHANGE_COST-c.shards)+' 碎片','warning'); return; }
+  c.shards-=CARD_EXCHANGE_COST;
+  const item=cardAddDrop(p,'exchange',{onlyUnowned:true});
+  if(!item){ c.shards+=CARD_EXCHANGE_COST; showToast('没有可兑换的卡','info'); return; }
+  try{ saveGame(undefined,true); }catch(e){/*静默:存储*/}
+  showToast('兑换成功，正在开卡…','success');
+  cardShowDropFx(true);
+}
+
+// ---------- 抽卡出场动画 ----------
+function cardMaybeShowDropFx(){
+  if(__cardFxEl) return;
+  if(!(Game.pendingCardDrops&&Game.pendingCardDrops.length)) return;
+  setTimeout(function(){ cardShowDropFx(); },60);
+}
+function cardSfx(rarity){
+  try{
+    if(typeof SFX==='undefined'||!SFX||typeof SFX.tone!=='function') return;
+    const notes=rarity==='legend'?[523,659,784,1046,1319]:rarity==='epic'?[440,554,659,880]:[392,494,587];
+    notes.forEach(function(f,i){ setTimeout(function(){ try{ SFX.tone(f,0.3,'triangle',0.055); }catch(e){/*静默:音频*/} },i*95); });
+  }catch(e){/*静默:音频*/}
+}
+function cardShowDropFx(force){
+  if(__cardFxEl) return;
+  const q=Game.pendingCardDrops||[];
+  if(!q.length) return;
+  const item=q.shift();
+  const info=cardInfo(item.id)||{id:item.id,name:item.id,rarity:item.rarity||'rare'};
+  const ri=CARD_RARITY_INFO[info.rarity]||CARD_RARITY_INFO.rare;
+  const more=(Game.pendingCardDrops||[]).length;
+  const reduce=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const colors=info.rarity==='legend'?['#ffd166','#ff4d8d','#a78bfa','#22d3ee']:info.rarity==='epic'?['#c084fc','#ff4d8d','#a78bfa']:['#7dd3fc','#22d3ee','#a78bfa'];
+  const particles=[];
+  for(let i=0;i<28;i++){
+    const a=Math.random()*Math.PI*2, r=70+Math.random()*190;
+    particles.push('<i class="cardfx-particle" style="--x:'+(Math.cos(a)*r).toFixed(1)+'px;--y:'+(Math.sin(a)*r).toFixed(1)+'px;--s:'+(2+Math.random()*5).toFixed(1)+'px;--t:'+(1.1+Math.random()*1.4).toFixed(2)+'s;--d:'+(0.15+Math.random()*0.6).toFixed(2)+'s;--c:'+colors[i%colors.length]+'"></i>');
+  }
+  const el=document.createElement('div');
+  el.className='cardfx r-'+info.rarity+(reduce?' is-reduced':'');
+  el.innerHTML='<div class="cardfx-burst"></div><div class="cardfx-halo"></div>'+particles.join('')
+    +'<div class="cardfx-stage">'
+      +'<div class="cardfx-card" id="cardfxCard">'
+        +'<div class="cardfx-face cardfx-back"><span class="cardfx-mark">⚽</span><span class="cardfx-brand">绿茵生涯</span><span class="cardfx-series">STAR CARD</span></div>'
+        +'<div class="cardfx-face cardfx-front"><img id="cardfxImg" alt=""><span class="cardfx-front-glow"></span></div>'
+      +'</div>'
+      +'<div class="cardfx-info" id="cardfxInfo">'
+        +'<span class="cardfx-rarity">'+ri.label+'</span>'
+        +'<h3>'+esc(info.name)+'</h3>'
+        +'<p class="cardfx-reason">'+cardReasonText(item.reason)+(item.label?' · '+esc(item.label):'')+'</p>'
+        +(item.dup?'<p class="cardfx-dup">重复卡 · 已转化为 <b>'+item.shards+'</b> 碎片</p>':'<p class="cardfx-new">NEW · 新卡入库</p>')
+        +'<div class="cardfx-actions"><button class="btn" id="cardfxClose" onclick="cardFxClose()">'+(more?'收入收藏（还有 '+more+' 张）':'收入收藏')+'</button><button class="btn secondary" onclick="cardFxClose(true)">去收藏页</button></div>'
+      +'</div>'
+    +'</div>'
+    +'<div class="cardfx-skip">点击卡面翻开</div>';
+  document.body.appendChild(el);
+  __cardFxEl=el;
+  document.body.classList.add('cardfx-open');
+  const card=document.getElementById('cardfxCard'), infoEl=document.getElementById('cardfxInfo'), img=document.getElementById('cardfxImg');
+  let flipped=false;
+  function reveal(){
+    if(flipped) return;
+    flipped=true;
+    el.classList.add('is-revealed');
+    card.classList.add('is-flipped');
+    infoEl.classList.add('show');
+    cardSfx(info.rarity);
+    setTimeout(function(){ const b=document.getElementById('cardfxClose'); if(b){ try{ b.focus(); }catch(e){/*静默:界面*/} } },450);
+  }
+  const delay=reduce?0:1350;
+  const art=cardArtURL(item.id).then(function(url){
+    img.onload=function(){ img.classList.add('loaded'); };
+    img.src=url;
+    if(img.decode) return img.decode().catch(function(){/*静默:图片*/});
+  }).catch(function(){/*静默:图片*/});
+  __cardFxTimer=setTimeout(reveal,delay);
+  art.then(function(){ if(reduce) reveal(); });
+  el.addEventListener('click',function(ev){
+    if(ev.target&&ev.target.closest&&ev.target.closest('.cardfx-actions')) return;
+    if(!flipped){ clearTimeout(__cardFxTimer); reveal(); }
+  });
+  document.addEventListener('keydown',cardFxKey);
+  if(reduce) reveal();
+}
+function cardFxKey(ev){
+  if(!__cardFxEl) return;
+  if(ev.key==='Escape'){ ev.preventDefault(); cardFxClose(); }
+}
+function cardFxClose(goCollection){
+  const el=__cardFxEl; if(!el) return;
+  clearTimeout(__cardFxTimer); __cardFxTimer=null;
+  document.removeEventListener('keydown',cardFxKey);
+  el.classList.add('is-closing');
+  setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); },320);
+  __cardFxEl=null;
+  document.body.classList.remove('cardfx-open');
+  if(goCollection){
+    setTimeout(function(){
+      showCardCollection();
+      setTimeout(function(){ if(Game.pendingCardDrops&&Game.pendingCardDrops.length) cardShowDropFx(); },80);
+    },340);
+    return;
+  }
+  const q=Game.pendingCardDrops||[];
+  if(q.length){ setTimeout(function(){ cardShowDropFx(); },340); return; }
+  if(__renderView==='cards:collection') setTimeout(function(){ showCardCollection(__cardFilter); },340);
+}
+
 (function(){
   function resumeAfterReload(){
   try{
@@ -66804,8 +67382,12 @@ updateSfxBtn();
     if(midMatch) showToast('已接回上场未踢完的比赛','info');
   }catch(e){ diagSoft('BOOT_RESUME', e); }
   }
+  // R371：只有“带界面锚点且有存档”的刷新才需要排队接回；普通进菜单不留排队项，
+  // 球员库因此可以等到真正点开始/读档时再加载。
+  var __hasResumeHash=false;
+  try{ __hasResumeHash=!!String(location.hash||'').replace('#','') && hasSave(); }catch(e){/*静默:启动*/}
   if(window.__r367DbReady) resumeAfterReload();
-  else if(window.__r367DbQueue) window.__r367DbQueue.push(resumeAfterReload);
+  else if(__hasResumeHash && window.__r367DbQueue) window.__r367DbQueue.push(resumeAfterReload);
 })();
 </script>
 <script>

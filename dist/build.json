@@ -1,12 +1,17 @@
 {
-  "BUILD_ID": "2026.12.04.368",
+  "BUILD_ID": "2026.12.04.374",
   "source": "绿茵生涯.html",
-  "sourceBytes": 5592722,
-  "productBytes": 9132603,
+  "sourceBytes": 5630740,
+  "productBytes": 17111341,
   "inlines": [
     "绿茵生涯_球员数据库.js"
   ],
-  "sha256": "f566495a8e2b592ebeed738e29fd994bd2ef59087fd61ed6ab4ecb6e1f75668f",
-  "builtAt": "2026-12-04T03:38:01.989Z",
-  "sourceMtime": "2026-12-04T03:38:01.224Z"
+  "cards": {
+    "count": 242,
+    "rawBytes": 5948555,
+    "base64Bytes": 7931720
+  },
+  "sha256": "59a722ea467c3785d3a181658466f25d34b5c649b6a8127d2599878c8a746992",
+  "builtAt": "2026-12-05T09:14:11.312Z",
+  "sourceMtime": "2026-12-05T09:11:20.928Z"
 }
