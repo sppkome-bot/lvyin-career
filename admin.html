@@ -42,6 +42,13 @@
   .toolbar{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
   .toolbar .title{font-size:14px;font-weight:700}
   .toolbar input{max-width:280px;padding:9px 12px}
+  .fb-btn{margin:0;padding:8px 12px;border:1px solid #3a2b64;border-radius:9px;background:#17122f;color:#e9e4ff;font-size:12px;font-weight:700;cursor:pointer}
+  .fb-btn:hover{border-color:#ff4d8d}
+  .fb-content{white-space:pre-wrap;max-width:520px;line-height:1.6;color:#eef1ff}
+  .fb-type{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;background:#241b45;color:#c4b5fd}
+  .fb-type.bug{background:#3b1730;color:#ff9fbd}
+  .fb-type.suggestion{background:#0b3a4a;color:#67e8f9}
+  .fb-sub{color:#94a3b8;font-size:11px;line-height:1.5}
   .tablewrap{overflow:auto;max-height:62vh}
   table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}
   th,td{padding:10px 12px;text-align:left;border-bottom:1px solid #211c40}
@@ -88,6 +95,7 @@
         <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
           <input id="filter" placeholder="搜俱乐部 / 联赛 / 位置">
           <label class="muted" style="font-size:12px;white-space:nowrap"><input id="all" type="checkbox"> 显示全部快照</label>
+          <button id="fbOpen" class="fb-btn" type="button">💬 意见反馈 <span id="fbCount"></span></button>
         </div>
       </div>
       <div class="tablewrap">
@@ -101,6 +109,23 @@
       </div>
       <div id="empty" class="empty hidden">还没有数据。等有人打开游戏并产生存档后，这里会出现。</div>
     </div>
+    <div id="fbPanel" class="tablebox hidden" style="margin-top:18px">
+      <div class="toolbar">
+        <div class="title">意见反馈 <span id="fbTotal" class="muted"></span></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="fbRefresh" class="fb-btn" type="button">刷新</button>
+          <button id="fbClose" class="fb-btn" type="button">收起</button>
+        </div>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>时间</th><th>类型</th><th>内容</th><th>联系方式</th><th>版本 / 页面</th></tr></thead>
+          <tbody id="fbRows"></tbody>
+        </table>
+      </div>
+      <div id="fbEmpty" class="empty hidden">还没有收到反馈。</div>
+      <div id="fbErr" class="empty hidden"></div>
+    </div>
     <div class="foot">
       数据来自玩家浏览器的本地存档摘要，只包含俱乐部、联赛、位置、能力、赛季/生涯数据、国家队与荣誉，不包含姓名。
       默认每人只显示最新一条；勾选“显示全部快照”可看历史。玩家可在网址后加 <code>?notelemetry=1</code> 关闭上报。
@@ -113,6 +138,7 @@
   var tokenKey = 'lvyin_admin_token';
   var token = sessionStorage.getItem(tokenKey) || '';
   var data = null;
+  var fbData = null;
 
   var $ = function(id){ return document.getElementById(id); };
 
@@ -214,6 +240,60 @@
     $('empty').classList.toggle('hidden', shown > 0);
   }
 
+  function renderFeedback(){
+    var list = (fbData && fbData.feedback) || [];
+    var tbody = $('fbRows');
+    tbody.innerHTML = '';
+    var labels = { bug: 'Bug', suggestion: '建议', other: '其他' };
+    list.forEach(function(row){
+      var tr = document.createElement('tr');
+      var t = row.type || 'other';
+      var content = String(row.text || '');
+      var cells = [
+        fmtTime(row.receivedAt || row._uploadedAt),
+        '<span class="fb-type ' + esc(t) + '">' + esc(labels[t] || t) + '</span>',
+        '<div class="fb-content">' + esc(content) + '</div>',
+        row.contact ? esc(row.contact) : '<span class="muted">-</span>',
+        '<div class="fb-sub">' + esc(row.build || '-') + '<br>' + esc(row.page || '-') + '</div>'
+      ];
+      cells.forEach(function(html){
+        var td = document.createElement('td');
+        td.innerHTML = html;
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    $('fbTotal').textContent = '（共 ' + ((fbData && fbData.totalFeedback) || list.length) + ' 条，显示最近 ' + list.length + ' 条）';
+    $('fbCount').textContent = (fbData && fbData.totalFeedback) ? '· ' + fbData.totalFeedback : '';
+    $('fbEmpty').classList.toggle('hidden', list.length > 0);
+    $('fbErr').classList.add('hidden');
+  }
+
+  async function loadFeedback(){
+    var t = $('token').value.trim() || token;
+    if(!t){ return; }
+    $('fbPanel').classList.remove('hidden');
+    $('fbEmpty').classList.add('hidden');
+    $('fbErr').classList.add('hidden');
+    $('fbTotal').textContent = '读取中…';
+    try{
+      var r = await fetch('/api/admin?feedback=1&limit=200', {
+        headers: { Authorization: 'Bearer ' + t },
+        cache: 'no-store'
+      });
+      if(r.status === 401){ throw new Error('密码不对'); }
+      if(!r.ok){ throw new Error('读取失败（HTTP ' + r.status + '）'); }
+      fbData = await r.json();
+      token = t;
+      sessionStorage.setItem(tokenKey, t);
+      renderFeedback();
+    }catch(e){
+      $('fbTotal').textContent = '';
+      $('fbErr').textContent = e.message || '读取反馈失败';
+      $('fbErr').classList.remove('hidden');
+    }
+  }
+
   async function load(){
     var t = $('token').value.trim() || token;
     if(!t){ $('err').style.display = 'block'; $('err').textContent = '请输入密码'; return; }
@@ -240,6 +320,9 @@
   $('token').addEventListener('keydown', function(e){ if(e.key === 'Enter') load(); });
   $('filter').addEventListener('input', function(){ if(data) renderRows(data.rows || []); });
   $('all').addEventListener('change', function(){ if(token || $('token').value.trim()) load(); });
+  $('fbOpen').addEventListener('click', loadFeedback);
+  $('fbRefresh').addEventListener('click', loadFeedback);
+  $('fbClose').addEventListener('click', function(){ $('fbPanel').classList.add('hidden'); });
   if(token){ $('token').value = token; load(); }
 })();
 </script>
