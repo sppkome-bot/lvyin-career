@@ -1,6 +1,6 @@
 // 绿茵生涯 PWA 壳缓存：导航请求走网络优先，保证更新能及时生效；静态资源缓存优先
 // BUILD 必须与 绿茵生涯.html 的 BUILD_ID 一致（tools/guard.js 发布前比对）
-const BUILD = '2026.12.04.375';
+const BUILD = '2026.12.06.376';
 const CACHE = 'lvyin-pwa-' + BUILD;
 // 缓存白名单：只缓存游戏壳本身。backup/、tools/out/ 等目录永远不会进来。
 // R367：不再把 './'（9MB 页面）放进预缓存。导航请求本身会把页面写进缓存；

@@ -1615,7 +1615,7 @@ function r367DbFlush(){
 }
 
 // ===================== 版本号（每次发版必改；sw.js 的 BUILD 必须与本值一致） =====================
-const BUILD_ID = '2026.12.04.375';
+const BUILD_ID = '2026.12.06.376';
 // 措施四：开发期横幅（仅 ?dev=1）
 if(typeof location!=='undefined' && /[?&]dev=1(?:&|$)/.test(location.search||'')){
   try{ console.log('%c[BUILD]','color:#0af',BUILD_ID); }catch(e){/*静默:日志*/}
@@ -26779,7 +26779,7 @@ function triggerAwardCeremony(award,meta){
     const pb=Game.pendingBallon;
     Game.pendingBallon=null;
     p.ballonRanks=Array.isArray(p.ballonRanks)?p.ballonRanks:[];
-    p.ballonRanks.unshift({year:Game.date.year,rank:pb.rank,winner:pb.winner});
+    p.ballonRanks.unshift({year:(seasonYear!==null&&seasonYear!==undefined?seasonYear:Game.date.year),rank:pb.rank,winner:pb.winner});
     if(p.ballonRanks.length>20) p.ballonRanks.length=20;
     Game.log.unshift(`[${dateStr()}] 金球奖揭晓：${pb.winner}获奖，你排名第${pb.rank}。`);
     Game.currentAward={title:'金球奖',key:'ballon_dor',rank:pb.rank,winner:pb.winner,candidates:pb.candidates,dateText:`${Game.date.year}年${Game.date.month}月${Game.date.day}日`};
@@ -35890,7 +35890,7 @@ function checkHistoricalRecords(p){
 }
 // ===================== 各级纪录库（俱乐部/联赛/洲际/国家队） =====================
 const CLUB_RECORD_BOOK={
-  '曼联':{topScorer:{name:'博比·查尔顿',value:249},appearances:{name:'吉格斯',value:963},assistKing:{name:'吉格斯',value:162},seasonGoals:{name:'范佩西',value:29}},
+  '曼联':{topScorer:{name:'鲁尼',value:253},appearances:{name:'吉格斯',value:963},assistKing:{name:'吉格斯',value:162},seasonGoals:{name:'C罗',value:31}},
   '皇家马德里':{topScorer:{name:'C罗',value:450},appearances:{name:'劳尔',value:741},assistKing:{name:'米歇尔',value:116},seasonGoals:{name:'C罗',value:48}},
   '巴塞罗那':{topScorer:{name:'梅西',value:672},appearances:{name:'梅西',value:778},assistKing:{name:'梅西',value:269},seasonGoals:{name:'梅西',value:50}},
   '拜仁慕尼黑':{topScorer:{name:'盖德·穆勒',value:566},appearances:{name:'塞普·迈尔',value:661},assistKing:{name:'里贝里',value:124},seasonGoals:{name:'莱万多夫斯基',value:41}},
@@ -35906,20 +35906,20 @@ const CLUB_RECORD_BOOK={
   '巴黎圣日耳曼':{topScorer:{name:'保莱塔',value:109},appearances:{name:'皮洛尔热',value:435},assistKing:{name:'迪马利亚',value:88},seasonGoals:{name:'伊布拉希莫维奇',value:38}},
   '波尔图':{topScorer:{name:'费尔南多·戈麦斯',value:355},appearances:{name:'若昂·平托',value:587},assistKing:{name:'富特雷',value:90},seasonGoals:{name:'马里奥·贾德尔',value:34}},
   '本菲卡':{topScorer:{name:'尤西比奥',value:473},appearances:{name:'维托尔·巴亚',value:521},assistKing:{name:'鲁伊·科斯塔',value:95},seasonGoals:{name:'尤西比奥',value:41}},
-  '阿贾克斯':{topScorer:{name:'范巴斯滕',value:250},appearances:{name:'斯瓦特',value:700},assistKing:{name:'克鲁伊夫',value:150},seasonGoals:{name:'克鲁伊夫',value:33}},
-  '埃因霍温':{topScorer:{name:'范德凯克霍夫',value:200},appearances:{name:'范德凯克霍夫',value:600},assistKing:{name:'范德凯克霍夫',value:120},seasonGoals:{name:'罗马里奥',value:30}},
+  '阿贾克斯':{topScorer:{name:'皮特·范·里嫩',value:273},appearances:{name:'斯瓦特',value:603},assistKing:{name:'克鲁伊夫',value:150},seasonGoals:{name:'克鲁伊夫',value:33}},
+  '埃因霍温':{topScorer:{name:'范德凯克霍夫',value:308},appearances:{name:'范德凯克霍夫',value:600},assistKing:{name:'范德凯克霍夫',value:120},seasonGoals:{name:'罗马里奥',value:30}},
   '利雅得新月':{topScorer:{name:'阿尔-沙拉赫',value:130},appearances:{name:'阿尔-多萨里',value:320},assistKing:{name:'阿尔-多萨里',value:70},seasonGoals:{name:'阿尔-沙拉赫',value:26}},
-  '浦和红钻':{topScorer:{name:'小野伸二',value:110},appearances:{name:'坪井庆介',value:350},assistKing:{name:'小野伸二',value:60},seasonGoals:{name:'兴梠慎三',value:23}},
+  '浦和红钻':{topScorer:{name:'兴梠慎三',value:120},appearances:{name:'坪井庆介',value:350},assistKing:{name:'小野伸二',value:60},seasonGoals:{name:'兴梠慎三',value:23}},
   '全北现代':{topScorer:{name:'李东国',value:150},appearances:{name:'李东国',value:400},assistKing:{name:'李东国',value:70},seasonGoals:{name:'李东国',value:28}}
 };
 const LEAGUE_RECORD_BOOK={
-  epl:{topScorer:{name:'阿兰·希勒',value:260},assistKing:{name:'吉格斯',value:162},appearances:{name:'吉格斯',value:632},seasonGoals:{name:'哈兰德',value:36},seasonAssists:{name:'亨利',value:20}},
+  epl:{topScorer:{name:'阿兰·希勒',value:260},assistKing:{name:'吉格斯',value:162},appearances:{name:'加雷斯·巴里',value:653},seasonGoals:{name:'哈兰德',value:36},seasonAssists:{name:'亨利',value:20}},
   laliga:{topScorer:{name:'梅西',value:474},assistKing:{name:'梅西',value:192},appearances:{name:'梅西',value:520},seasonGoals:{name:'梅西',value:50},seasonAssists:{name:'梅西',value:21}},
   seriea:{topScorer:{name:'皮奥拉',value:274},assistKing:{name:'托蒂',value:152},appearances:{name:'布冯',value:657},seasonGoals:{name:'伊瓜因',value:36},seasonAssists:{name:'皮尔洛',value:18}},
   bundesliga:{topScorer:{name:'盖德·穆勒',value:365},assistKing:{name:'里贝里',value:124},appearances:{name:'迈尔',value:473},seasonGoals:{name:'莱万多夫斯基',value:41},seasonAssists:{name:'里贝里',value:21}},
-  ligue1:{topScorer:{name:'昂尼斯',value:299},assistKing:{name:'皮雷',value:120},appearances:{name:'让-马克·费雷里',value:570},seasonGoals:{name:'斯科布拉',value:44},seasonAssists:{name:'迪马利亚',value:18}},
+  ligue1:{topScorer:{name:'昂尼斯',value:299},assistKing:{name:'皮雷',value:120},appearances:{name:'米卡埃尔·朗德罗',value:618},seasonGoals:{name:'斯科布拉',value:44},seasonAssists:{name:'迪马利亚',value:18}},
   csl:{topScorer:{name:'李金羽',value:119},assistKing:{name:'郑智',value:82},appearances:{name:'徐云龙',value:415},seasonGoals:{name:'武磊',value:27},seasonAssists:{name:'奥斯卡',value:16}},
-  jleague:{topScorer:{name:'中山雅史',value:157},assistKing:{name:'中村俊辅',value:100},appearances:{name:'远藤保仁',value:600},seasonGoals:{name:'中山雅史',value:36},seasonAssists:{name:'中村俊辅',value:18}},
+  jleague:{topScorer:{name:'中山雅史',value:157},assistKing:{name:'中村俊辅',value:100},appearances:{name:'远藤保仁',value:631},seasonGoals:{name:'中山雅史',value:36},seasonAssists:{name:'中村俊辅',value:18}},
   kleague:{topScorer:{name:'李东国',value:228},assistKing:{name:'廉基勋',value:90},appearances:{name:'李东国',value:520},seasonGoals:{name:'李东国',value:31},seasonAssists:{name:'廉基勋',value:15}},
   spl:{topScorer:{name:'阿尔-沙拉赫',value:120},assistKing:{name:'阿尔-多萨里',value:65},appearances:{name:'阿尔-多萨里',value:320},seasonGoals:{name:'阿尔-沙拉赫',value:28},seasonAssists:{name:'阿尔-多萨里',value:14}}
 };
@@ -35929,18 +35929,18 @@ const CONTINENTAL_RECORD_BOOK={
 };
 const NATIONAL_RECORD_BOOK={
   '中国':{topScorer:{name:'郝海东',value:41},appearances:{name:'李玮锋',value:112},singleCompetitionGoals:{name:'队史名宿',value:9}},
-  '巴西':{topScorer:{name:'内马尔',value:79},appearances:{name:'卡福',value:142},singleCompetitionGoals:{name:'罗纳尔多',value:15}},
-  '阿根廷':{topScorer:{name:'梅西',value:112},appearances:{name:'萨内蒂',value:145},singleCompetitionGoals:{name:'梅西',value:13}},
-  '葡萄牙':{topScorer:{name:'C罗',value:135},appearances:{name:'C罗',value:219},singleCompetitionGoals:{name:'C罗',value:11}},
-  '英格兰':{topScorer:{name:'鲁尼',value:53},appearances:{name:'希尔顿',value:125},singleCompetitionGoals:{name:'莱因克尔',value:10}},
+  '巴西':{topScorer:{name:'内马尔',value:79},appearances:{name:'卡福',value:142},singleCompetitionGoals:{name:'罗纳尔多',value:8}},
+  '阿根廷':{topScorer:{name:'梅西',value:112},appearances:{name:'萨内蒂',value:145},singleCompetitionGoals:{name:'梅西',value:7}},
+  '葡萄牙':{topScorer:{name:'C罗',value:135},appearances:{name:'C罗',value:219},singleCompetitionGoals:{name:'C罗',value:5}},
+  '英格兰':{topScorer:{name:'鲁尼',value:53},appearances:{name:'希尔顿',value:125},singleCompetitionGoals:{name:'莱因克尔',value:6}},
   '法国':{topScorer:{name:'吉鲁',value:57},appearances:{name:'图拉姆',value:142},singleCompetitionGoals:{name:'方丹',value:13}},
-  '德国':{topScorer:{name:'克洛泽',value:71},appearances:{name:'马特乌斯',value:150},singleCompetitionGoals:{name:'克洛泽',value:16}},
-  '西班牙':{topScorer:{name:'比利亚',value:59},appearances:{name:'拉莫斯',value:180},singleCompetitionGoals:{name:'比利亚',value:11}},
+  '德国':{topScorer:{name:'克洛泽',value:71},appearances:{name:'马特乌斯',value:150},singleCompetitionGoals:{name:'盖德·穆勒',value:10}},
+  '西班牙':{topScorer:{name:'比利亚',value:59},appearances:{name:'拉莫斯',value:180},singleCompetitionGoals:{name:'比利亚',value:5}},
   '意大利':{topScorer:{name:'里瓦',value:35},appearances:{name:'布冯',value:176},singleCompetitionGoals:{name:'斯基拉奇',value:6}},
   '荷兰':{topScorer:{name:'范佩西',value:50},appearances:{name:'范德萨',value:130},singleCompetitionGoals:{name:'范巴斯滕',value:5}},
   '日本':{topScorer:{name:'冈崎慎司',value:50},appearances:{name:'远藤保仁',value:152},singleCompetitionGoals:{name:'高原直泰',value:6}},
-  '韩国':{topScorer:{name:'车范根',value:58},appearances:{name:'车范根',value:136},singleCompetitionGoals:{name:'孙兴慜',value:9}},
-  '比利时':{topScorer:{name:'卢卡库',value:85},appearances:{name:'维尔通亨',value:154},singleCompetitionGoals:{name:'卢卡库',value:8}},
+  '韩国':{topScorer:{name:'车范根',value:58},appearances:{name:'车范根',value:136},singleCompetitionGoals:{name:'李东国',value:6}},
+  '比利时':{topScorer:{name:'卢卡库',value:85},appearances:{name:'维尔通亨',value:154},singleCompetitionGoals:{name:'卢卡库',value:4}},
   '乌拉圭':{topScorer:{name:'苏亚雷斯',value:69},appearances:{name:'戈丁',value:161},singleCompetitionGoals:{name:'弗兰',value:5}}
 };
 // R359：青年国际赛事纪录册基线（6 项 canonical key）。形状仿 CONTINENTAL_RECORD_BOOK。
@@ -40616,7 +40616,7 @@ function p2SquadTransferWindow(p,year,used){
       const core=p2ValueCore(best.ca,age,ctr,key);
       // R287 C2：年度阵容窗并入共享核心，保留它自己的选人/编制逻辑。
       const fee=Math.min(cap,Math.max(500000,Math.round(core*buyerMult/100000)*100000));
-      const room=p2TransferBudgetRoom(buyer,key,w.squads[buyer]&&w.squads[buyer].rep,year,5);
+      const room=p2TransferBudgetRoom(buyer,key,w.squads[buyer]&&w.squads[buyer].rep,year,1);
       if(fee>room) continue;
       if(!isFinite(fee)||fee<=0) continue;
       const sellerTop=w.squads[best.club].pl.map(x=>Number(x[3])||0).sort((a,b)=>b-a).slice(0,3);
@@ -41896,7 +41896,7 @@ function p2FinanceWorldTick(p){
   over.sort((a,b)=>(b.f.wages-b.f.wageCap)-(a.f.wages-a.f.wageCap));
   let sold=0;
   for(const x of over){
-    if(sold>=1) break;
+    if(sold>=8) break;
     const sq=(p2SquadOf(x.c.name,year)||[]).filter(pl=>pl&&pl[0]&&String(pl[2]||'MC')!=='GK'&&!p2LoanLocked(pl[0],year));
     if(!sq.length) continue;
     const pl=sq.slice().sort((a,b)=>playerOverall(a,year)-playerOverall(b,year))[0];
@@ -41959,7 +41959,7 @@ function worldMakeTransfer(){
   // R287 C1：世界虚拟窗只调用共享核心，叠加买方购买力与随机浮动；不再自己维护第二套指数公式。
   const fee=loan?0:Math.min(cap,Math.max(500000,mvRound(core*buyerMult*randFloat(0.9,1.15))));
   if(!loan){
-    const room=p2TransferBudgetRoom(buyer.name,buyer.leagueKey,buyer.rep,year,5);
+    const room=p2TransferBudgetRoom(buyer.name,buyer.leagueKey,buyer.rep,year,1);
     if(fee>room) return null;
   }
   // 买方编制已满时先解约末位球员，避免引援后阵容超编
@@ -67191,7 +67191,7 @@ function cardReasonText(reason){
 }
 
 // ---------- 卡图：单个后置 text/plain 数据块 → 首次使用时建索引 → Blob URL → 按需解码 ----------
-// 不用 199 个 <script>：实测 199 个节点会把首屏第一次绘制拖到 ~490ms；单文本块约 ~100ms。
+// 不用 242 个 <script>：实测 242 个节点会把首屏第一次绘制拖到 ~490ms；单文本块约 ~100ms。
 var __cardArtMap=null;
 function cardArtData(id){
   if(!__cardArtMap){
