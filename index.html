@@ -1615,7 +1615,7 @@ function r367DbFlush(){
 }
 
 // ===================== 版本号（每次发版必改；sw.js 的 BUILD 必须与本值一致） =====================
-const BUILD_ID = '2026.12.06.376';
+const BUILD_ID = '2026.12.07.380';
 // 措施四：开发期横幅（仅 ?dev=1）
 if(typeof location!=='undefined' && /[?&]dev=1(?:&|$)/.test(location.search||'')){
   try{ console.log('%c[BUILD]','color:#0af',BUILD_ID); }catch(e){/*静默:日志*/}
@@ -2849,10 +2849,12 @@ Object.keys(LEAGUES).forEach(lk=>{
 });
 function clubCountryOf(club){
   const s=String(club||'');
+  // 开局默认青年队按中国青训处理，避免生成英格兰姓名
+  if(s==='青年队'||s==='梯队'||s==='预备队') return '中国';
   const names=[];
   const add=n=>{ if(n&&!names.includes(n)) names.push(n); };
   add(s);
-  const raw=s.replace('青训','');
+  const raw=s.replace(/(青训|青年队|梯队|预备队)$/,'');
   add(raw);
   add(resolveClubName(s));
   add(resolveClubName(raw));
@@ -3470,7 +3472,7 @@ function getNextPlayerFixture(){
 }
 // ===== 联赛球员榜真实数据：每轮模拟的进球/助攻都记到具体球员名下 =====
 // 位置权重决定谁更可能进球/助攻，避免射手榜永远被随机名字占满
-const POS_GOAL_WEIGHT={ST:6,CF:6,AMC:3,AMR:3,AML:3,MC:1.2,MR:1.2,ML:1.2,DM:0.4,DC:0.4,DL:0.5,DR:0.5,FB:0.5,WB:0.5,GK:0};
+const POS_GOAL_WEIGHT={ST:4.9,CF:4.9,AMC:2.75,AMR:2.55,AML:2.55,MC:1.4,MR:1.4,ML:1.4,DM:0.55,DC:0.45,DL:0.55,DR:0.55,FB:0.55,WB:0.55,GK:0};
 const POS_ASSIST_WEIGHT={ST:2.2,CF:2.2,AMC:3.4,AMR:3.2,AML:3.2,MC:3,MR:3,ML:3,DM:1.2,DC:0.6,DL:1.3,DR:1.3,FB:1.3,WB:1.4,GK:0.1};
 function seasonAiRows(s){
   if(!s) return null;
@@ -4387,12 +4389,15 @@ function currentYear(){ return Game.date.year; }
 function seasonYear(){ return (Game.season&&Game.season.year)||Game.date.year; }
 let __canonCache=null;
 // 同名球员可能有旧记录/填充记录，转会区间只认职业生涯最长的那条主记录，避免张冠李戴
+function __playerRecScore(pl){
+  return ((pl[5]||0)-(pl[4]||0))*1000 + (pl[6]||0)*100 + (pl[5]||0)/1000;
+}
 function getCanonMap(){
   if(!window.PLAYER_DB) return {};
   if(__canonCache && __canonCache.len===window.PLAYER_DB.length) return __canonCache.map;
   const m={};
   window.PLAYER_DB.forEach(pl=>{
-    if(!m[pl[0]] || pl[5]>m[pl[0]][5]) m[pl[0]]=pl;
+    if(!m[pl[0]] || __playerRecScore(pl)>__playerRecScore(m[pl[0]])) m[pl[0]]=pl;
   });
   __canonCache={len:window.PLAYER_DB.length, map:m};
   return m;
@@ -4425,15 +4430,25 @@ function playerClubAt(name,row,year){
   const canon=getCanonMap();
   const list=(canon[name]===row)?tenureIndexOf(name):null;
   if(list&&list.length){
-    let best=null, last=null;
-    for(const t of list){
-      if(year>=t[1]&&year<=t[2]&&(!best||t[1]>best[1])) best=t;
-      if(!last||t[2]>last[2]) last=t;
+    // 履历索引按姓名合并；若本条记录的登场年落在履历区间之外，说明履历属于同名另一人
+    let min=Infinity,max=-Infinity;
+    for(const t of list){ if(t[1]<min)min=t[1]; if(t[2]>max)max=t[2]; }
+    const own=Number(row&&row[4])||0;
+    if(own>=min-2&&own<=max){
+      const fav=resolveClubName(row[3]);
+      let best=null,last=null;
+      for(const t of list){
+        if(year>=t[1]&&year<=t[2]){
+          // 同名不同人共用履历时，优先仍是“本条记录所属俱乐部”的那段
+          if(!best || (t[0]===fav&&best[0]!==fav) || (t[0]!==fav&&best[0]!==fav&&t[1]>best[1]) || (t[0]===fav&&best[0]===fav&&t[1]>best[1])) best=t;
+        }
+        if(!last||t[2]>last[2]) last=t;
+      }
+      if(best) return best[0];
+      const end=Math.max(last[2],(row&&row[5])||0);
+      if(year>last[2]&&year<=end) return last[0];
+      return null;
     }
-    if(best) return best[0];
-    const end=Math.max(last[2],(row&&row[5])||0);
-    if(year>last[2]&&year<=end) return last[0];
-    return null;
   }
   const t=window.CLUB_TENURE && window.CLUB_TENURE[name+'|'+row[3]];
   const from=t?t[0]:row[4], to=t?t[1]:row[5];
@@ -4468,9 +4483,9 @@ function getSquadAt(clubName, year){
   if(!window.PLAYER_DB) return [];
   const rcNation=nationOfReserveClub(clubName);
   if(rcNation) return getNationalReserveSquad(rcNation,year);
-  const raw=clubName.replace('青训','');
+  const isYouth=/青训|青年队|梯队|预备队/.test(String(clubName));
+  const raw=String(clubName).replace(/(青训|青年队|梯队|预备队)$/,'')||String(clubName);
   const base=resolveClubName(raw);
-  const isYouth=String(clubName).includes('青训');
   // 同名球员只认数据库主记录；按年份索引一次，之后按俱乐部直接取，避免每队都全库扫描
   // 青训梯队不使用一线队名单：数据库没有青年队履历，按俱乐部所在国生成15-19岁的梯队球员
   let list=isYouth?[]:(squadYearIndex(year)[base]||[]).slice();
@@ -4843,10 +4858,12 @@ function genPlayerName(nation,rng,used,female){
   used.add(name);
   return name;
 }
-function genPlayer(nation,pos,club,year,rng,used,tier,birthYear){
+function genPlayer(nation,pos,club,year,rng,used,tier,birthYear,peak){
   const name=genPlayerName(nation,rng,used);
   const rec=[name,nation,pos,club,year,year,tier===0?0:(tier||1),'gen'];
   if(birthYear) rec[8]=birthYear;
+  // R379：rec[9] 存按国家水平采样的目标峰值，tier 由峰值反推，保证档位与能力一致
+  if(typeof peak==='number'&&isFinite(peak)){ rec[6]=__genPeakTier(peak); rec[9]=Math.round(peak); }
   return rec;
 }
 const GEN_SQUAD_MIN=18;
@@ -4892,13 +4909,54 @@ function __leagueMinGen(club){
   const n=(lg&&lg.clubs&&lg.clubs.length)||18;
   return Math.ceil(100/n);
 }
-// 假人质量分布：25% 平庸、55% 普通、17% 优秀、3% 天才
-function __genTier(rng){
-  const r=rng();
-  if(r<0.25) return 0;
-  if(r<0.80) return 1;
-  if(r<0.97) return 2;
-  return 3;
+// ===== R379 假人能力：按国家足球水平（含 worldSeed 漂移）采样峰值，再反推档次 =====
+// 42→均值约40、95→均值约85；国家越强假人整体越强，同时保留个体离散与少量天才溢出。
+const NATION_POS_BIAS={
+  '巴西':{ATT:3,MID:1},
+  '阿根廷':{ATT:3,MID:1},
+  '葡萄牙':{ATT:2,MID:1},
+  '乌拉圭':{ATT:2,DC:1},
+  '荷兰':{ATT:1,DC:1},
+  '意大利':{GK:2,DC:2,FB:1},
+  '德国':{MID:2,GK:1},
+  '西班牙':{MID:2,ATT:1},
+  '法国':{ATT:1,DC:1,MID:1},
+  '英格兰':{MID:1,ATT:1},
+  '克罗地亚':{MID:2},
+  '比利时':{MID:1,ATT:1},
+  '日本':{MID:1,FB:1},
+  '韩国':{ATT:1,FB:1},
+  '中国':{GK:1},
+  '丹麦':{GK:1,DC:1},
+  '塞内加尔':{ATT:1,DC:1},
+  '尼日利亚':{ATT:1},
+  '摩洛哥':{DC:1,MID:1},
+  '喀麦隆':{ATT:1,DC:1},
+  '科特迪瓦':{ATT:1}
+};
+function __nationPosBias(nation,pos){
+  const b=NATION_POS_BIAS[nation];
+  if(!b) return 0;
+  return b[__posGroup(pos)]||0;
+}
+// 国家水平 → 假人峰值均值（42→40、95→85，线性）
+function __nationPeakMean(nation,year){
+  const lvl=nationFootballLevel(nation,year);
+  return 40+(lvl-42)*(45/53);
+}
+function __genPeakTier(peak){
+  if(peak>=84) return 3;
+  if(peak>=72) return 2;
+  if(peak>=58) return 1;
+  return 0;
+}
+// 峰值采样：国家均值 + 位置偏好 + 语境加成（俱乐部声望/青训）+ 稳定离散 + 约3.5%天才溢出
+function __genPeak(nation,pos,year,rng,boost){
+  const mean=__nationPeakMean(nation,year)+__nationPosBias(nation,pos)+(boost||0);
+  const g=(rng()+rng()+rng()+rng()-2); // 近似 N(0, 0.577)
+  let v=mean+g*11;
+  if(rng()<0.035) v+=5+rng()*7;
+  return Math.max(38,Math.min(95,Math.round(v)));
 }
 function fillSquadWithGenerated(club,year,squad,youth,blocked){
   const key=club+'|'+year+(youth?'|youth':'');
@@ -4914,8 +4972,9 @@ function fillSquadWithGenerated(club,year,squad,youth,blocked){
   if(blocked) blocked.forEach(n=>used.add(n));
   const clubCountry=clubCountryOf(club);
   const foreignPool=foreignPoolFor(clubCountry);
-  // 声望越高，队内假人越接近轮换/国脚级，避免豪门替补全是业余水平
-  const tier2Chance=Math.max(0.06,Math.min(0.5,(rep-50)/85));
+  // 声望越高，队内假人越强；国籍仍决定基础水平（弱国球员在豪门只是轮换级）
+  const repBoost=clamp((rep-60)*0.10,-4,4);
+  const ctxBoost=youth?-1:-5;
   // 一线队每年都保证有一批新人，联赛总量不低于100人；编制满员后不再硬塞
   const minGen=youth?0:__leagueMinGen(club);
   const have={};
@@ -4931,9 +4990,10 @@ function fillSquadWithGenerated(club,year,squad,youth,blocked){
     const pos=needPos[idx++]||['DC','MC','ST'][added.length%3];
     let nation=clubCountry;
     if(rng()<0.22) nation=foreignPool[Math.floor(rng()*foreignPool.length)];
-    const tier=youth?(rng()<tier2Chance?2:1):__genTier(rng);
+    const peak=__genPeak(nation,pos,year,rng,repBoost+ctxBoost);
+    const tier=__genPeakTier(peak);
     const genBirth=youth?year-(15+Math.floor(rng()*5)):undefined;
-    added.push(genPlayer(nation,pos,club,year,rng,used,tier,genBirth));
+    added.push(genPlayer(nation,pos,club,year,rng,used,tier,genBirth,peak));
   }
   __genSquadCache[key]=added;
   return squad.concat(added);
@@ -4953,12 +5013,8 @@ function getNationalReserveSquad(nation,year){
   const squad=[]; let i=0;
   while(squad.length<26){
     const pos=shape[i++%shape.length];
-    const r=rng();
-    const lvl=nationFootballLevel(nation,y);
-    const t3=Math.max(0,Math.min(0.70,(lvl-68)/38));
-    const t2=Math.max(0.05,Math.min(0.50,(lvl-50)/55));
-    const tier=r<t3?3:(r<t3+t2?2:(r<t3+t2+0.40?1:0));
-    squad.push(genPlayer(nation,pos,rc,y,rng,used,tier));
+    const peak=__genPeak(nation,pos,y,rng,0);
+    squad.push(genPlayer(nation,pos,rc,y,rng,used,__genPeakTier(peak),undefined,peak));
   }
   __natReserveCache[key]=squad;
   return squad;
@@ -5000,14 +5056,41 @@ function getNationalPool(nation,year){
 }
 // 出生年/巅峰/当前能力都是同一行数据的纯函数，按行对象缓存，避免排序时反复重算
 const __ratingCache=new WeakMap();
-// 球员出生年：真实球员按其登场年倒推16-18岁的出道年龄；青训球员按姓名稳定分配18-33岁
+// 真实球员档案：姓名|登场年 → [出生年, 峰值能力]（未收录返回 null）
+function playerProfile(pl){
+  const t=window.PLAYER_PROFILE;
+  if(!t||!pl) return null;
+  return t[pl[0]+'|'+pl[4]]||t[pl[0]]||null;
+}
+// 生涯起点：真实球员取登场年与真实履历中最早的一年，避免只取“成名后所属俱乐部”的年份
+function playerCareerStart(pl){
+  let start=Number(pl[4])||currentYear();
+  const list=tenureIndexOf(pl[0]);
+  if(list&&list.length){
+    let min=Infinity,max=-Infinity;
+    for(const t of list){ if(t[1]<min)min=t[1]; if(t[2]>max)max=t[2]; }
+    if(start>=min-2&&start<=max&&min<start) start=min;
+  }
+  return start;
+}
+// 位置出道年龄：门将/中卫更晚，边锋与前锋更早
+function __debutAge(pos,hash){
+  const g=__posGroup(pos);
+  if(g==='GK') return 19+(hash%4);
+  if(g==='DC') return 18+(hash%4);
+  if(g==='FB'||g==='MID') return 18+(hash%3);
+  return 17+(hash%3);
+}
+// 球员出生年：真实档案优先；真实球员按“生涯起点 - 位置出道年龄”推导；青训球员按姓名稳定分配18-33岁
 function playerBirthYear(pl){
   let c=__ratingCache.get(pl);
   if(c&&c.birth!==undefined) return c.birth;
   if(!c){ c={}; __ratingCache.set(pl,c); }
-  if(pl[8]) c.birth=pl[8];
+  const prof=playerProfile(pl);
+  if(prof&&prof[0]) c.birth=prof[0];
+  else if(pl[8]) c.birth=pl[8];
   else if(pl[7]==='gen') c.birth=pl[4]-(18+(__genHash(pl[0]+'|age')%16));
-  else c.birth=pl[4]-(16+(__genHash(pl[0]+'|birth')%3));
+  else c.birth=playerCareerStart(pl)-__debutAge(pl[2],__genHash(pl[0]+'|birth'));
   return c.birth;
 }
 function playerAge(pl,year){ return (year||currentYear())-playerBirthYear(pl); }
@@ -5043,18 +5126,33 @@ function playerPeak(pl){
   let c=__ratingCache.get(pl);
   if(c&&c.peak!==undefined) return c.peak;
   if(!c){ c={}; __ratingCache.set(pl,c); }
+  // 真实档案优先：出生年/真实水平已按公开资料校准
+  const prof=playerProfile(pl);
+  if(prof&&prof[1]){ c.peak=Math.max(prof[1],ICON_PEAK[pl[0]]||0); return c.peak; }
   const ov=pl[7];
   if(typeof ov==='number'){ c.peak=Math.max(ov,ICON_PEAK[pl[0]]||0); return c.peak; }
+  // R379：生成球员的 rec[9] 是按国家水平采样的目标峰值，优先于档位兜底
+  const gp=pl[9];
+  if(typeof gp==='number'){ c.peak=Math.max(gp,ICON_PEAK[pl[0]]||0); return c.peak; }
   const tier=(pl[6]===0)?0:(pl[6]||1);
   const rep=__careerBestRep(pl);
-  const h=__genHash(pl[0]+'|peak')%4;
-  const base=tier>=3
-    ? Math.min(95,84+Math.round((rep-55)*0.20)+h)   // 世界级 84-95
-    : tier===2
-      ? Math.min(84,62+Math.round((rep-55)*0.35)+h) // 国脚/强队主力 62-84（全局校准：弱联赛知名球员不再虚高）
-      : tier===0
-        ? Math.max(45,Math.min(58,46+Math.round((rep-50)*0.16)+h)) // 平庸 45-58
-        : Math.min(72,55+Math.round((rep-55)*0.32)+h); // 普通/轮换 55-72
+  const h=__genHash(pl[0]+'|peak')%6; // 同档内 0-5 的稳定差异，避免“一个档次一个数”
+  const grp=__posGroup(pl[2]);
+  const off=grp==='GK'?2:grp==='DC'?1:grp==='FB'?-1:grp==='ATT'?1:0;
+  let base;
+  if(tier>=3){
+    base=84+(h%5)+clamp(Math.round((rep-60)*0.05),0,1);   // 84-89，91+ 留给真实档案
+    base=clamp(base+off,84,91);
+  }else if(tier===2){
+    base=72+h+clamp(Math.round((rep-55)*0.08),0,2);       // 72-79
+    base=clamp(base+off,72,82);
+  }else if(tier===0){
+    base=45+(h%5)+clamp(Math.round((rep-50)*0.06),0,2);   // 45-51
+    base=clamp(base,45,56);
+  }else{
+    base=58+h+clamp(Math.round((rep-50)*0.10),0,3);       // 58-66
+    base=clamp(base+off,58,70);
+  }
   c.peak=Math.max(base,ICON_PEAK[pl[0]]||0);
   return c.peak;
 }
@@ -5095,10 +5193,44 @@ function playerOverall(pl,year){
   return c.ov;
 }
 // 展示用文本：年龄、当前能力；23岁以下额外显示潜力（FC的POT）
+// ===== 能力细分档位 =====
+// 四档基础（平庸/普通/知名/巨星）之下再分 13 个层级，按 100 分制能力/峰值取档。
+// 阈值与 playerPeak 的档位区间对齐：tier0 45-56、tier1 58-70、tier2 72-82、tier3 84-91+。
+const ABILITY_GRADES=[
+  {min:95,name:'传奇',short:'传奇',base:'巨星',color:'#fbbf24'},
+  {min:91,name:'世界级',short:'世界',base:'巨星',color:'#f59e0b'},
+  {min:87,name:'洲际级',short:'洲际',base:'巨星',color:'#a78bfa'},
+  {min:84,name:'顶级',short:'顶级',base:'巨星',color:'#c084fc'},
+  {min:80,name:'国脚级',short:'国脚',base:'知名',color:'#60a5fa'},
+  {min:76,name:'强队主力',short:'主力',base:'知名',color:'#38bdf8'},
+  {min:72,name:'一线队',short:'一线',base:'知名',color:'#22d3ee'},
+  {min:67,name:'轮换',short:'轮换',base:'普通',color:'#34d399'},
+  {min:62,name:'常规',short:'常规',base:'普通',color:'#4ade80'},
+  {min:58,name:'边缘',short:'边缘',base:'普通',color:'#a3e635'},
+  {min:50,name:'半职业',short:'半职',base:'平庸',color:'#94a3b8'},
+  {min:45,name:'业余',short:'业余',base:'平庸',color:'#64748b'},
+  {min:0,name:'草根',short:'草根',base:'平庸',color:'#475569'}
+];
+function abilityGrade(v){
+  const n=Number(v)||0;
+  for(let i=0;i<ABILITY_GRADES.length;i++){ if(n>=ABILITY_GRADES[i].min) return ABILITY_GRADES[i]; }
+  return ABILITY_GRADES[ABILITY_GRADES.length-1];
+}
+function gradeChip(g,text){
+  const label=text||g.name;
+  return `<span style="color:${g.color};font-weight:600;" title="${g.base}·${g.name}">${label}</span>`;
+}
+function playerGrade(pl,year,usePeak){
+  return abilityGrade(usePeak?playerPeak(pl):playerOverall(pl,year));
+}
+// 展示用文本：年龄、当前能力、细分档位；23岁以下额外显示潜力（FC的POT）
 function ratingText(pl,year){
   const y=year||currentYear();
   const age=playerAge(pl,y), cur=playerOverall(pl,y), peak=playerPeak(pl);
-  return `${age}岁 · <span style="color:#38bdf8;">能力${ovr200From100(cur)}</span>`+(age<=23&&peak>cur?` · <span style="color:#a78bfa;">潜力${ovr200From100(peak)}</span>`:'');
+  const g=abilityGrade(cur), pg=abilityGrade(peak);
+  const pot=age<=23&&peak>cur?` · <span style="color:#a78bfa;">潜力${ovr200From100(peak)}</span>`:'';
+  const title=`当前 ${g.base}·${g.name}｜潜力 ${pg.base}·${pg.name}`;
+  return `${age}岁 · <span style="color:#38bdf8;">能力${ovr200From100(cur)}</span>${pot} · <span style="color:${g.color};font-weight:600;" title="${title}">${g.name}</span>`;
 }
 function getNationalStrength(nation,year){
   if(__natStrVer!==__worldMoveVer){ __natStrCache={}; __natStrVer=__worldMoveVer; }
@@ -6026,9 +6158,9 @@ function onNewYear(){
 function showSquad(){
   const p=Game.player; const club=p.stats.club.name;
   const year=currentYear();
-  const isYouth=String(club).includes('青训');
+  const isYouth=/青训|青年队|梯队|预备队/.test(String(club));
   const squad=getSquadAt(club, year);
-  const meta=__squadMeta[resolveClubName(String(club).replace('青训',''))+'|'+year]||{cap:squadCapOf(club),cut:0,size:squad.length};
+  const meta=__squadMeta[resolveClubName(String(club).replace(/(青训|青年队|梯队|预备队)$/,''))+'|'+year]||{cap:squadCapOf(club),cut:0,size:squad.length};
   const LIMIT=30;
   const sorted=squad.slice().sort((a,b)=>playerOverall(b,year)-playerOverall(a,year));
   const shown=sorted.slice(0,LIMIT);
@@ -6062,7 +6194,8 @@ function showSquad(){
     ${rosterCard}
     ${typeof p2SquadPosCard==='function'?p2SquadPosCard(p):''}
     ${policyCard}
-    <div class="card"><p style="color:#94a3b8;font-size:13px;">${isYouth?'青训梯队球员':`真实球员 + 梯队补充`}，共${squad.length}人${more}</p>${list}</div>
+    <div class="card"><p style="color:#94a3b8;font-size:13px;">${isYouth?'青训梯队球员':`真实球员 + 梯队补充`}，共${squad.length}人${more}</p>${list}
+      <p style="color:#64748b;font-size:11px;line-height:1.7;margin-top:8px;">能力细分：巨星（传奇≥95 / 世界级91–94 / 洲际级87–90 / 顶级84–86）· 知名（国脚级80–83 / 强队主力76–79 / 一线队72–75）· 普通（轮换67–71 / 常规62–66 / 边缘58–61）· 平庸（半职业50–57 / 业余45–49 / 草根&lt;45）</p></div>
     <button class="btn" onclick="navBack()">返回</button>`);
 }
 const GAME_START_YEAR=2006;
@@ -7286,6 +7419,7 @@ function loadGame(slot){
   // 换了生涯后，上一局基于转会/年份的实力、国家队缓存必须全部作废
   bumpWorldMoves();
   __clubStrengthCache={}; __clubStrengthMoveN=-1;
+  __genSquadCache={};
   __natPoolCache={}; __natPoolVer=-1;
   __natStrCache={}; __natStrVer=-1; __natLevelCache={};
   __htmlCache={};
@@ -7434,6 +7568,7 @@ function startCreation(){
     __worldMoveIdx=null; __worldMoveN=-1; __worldDepIdx=null; __worldDepN=-1;
     bumpWorldMoves();
     __clubStrengthCache={}; __clubStrengthMoveN=-1;
+    __genSquadCache={};
     __natPoolCache={}; __natPoolVer=-1;
     __natStrCache={}; __natStrVer=-1; __natLevelCache={};
     __htmlCache={};
@@ -8798,6 +8933,7 @@ function showMain(){
   }
   const pos=POSITIONS[p.position]; const ovr=calcOverall(p);
   const ovr200=ovr200Of(p);
+  const pGrade=abilityGrade(Math.round(calcOverallFloat(p)*5));
   const mv=estimateMarketValue(p);
   const heat=marketHeatInfo(p), mediaRel=mediaRelationInfo(p);
   const s=Game.season;
@@ -8934,6 +9070,7 @@ function showMain(){
         <div class="stat-row"><span class="stat-label">联赛</span><span class="stat-value">${p.stats.club.league}</span></div>
         <div class="stat-row"><span class="stat-label">年龄</span><span class="stat-value">${p.age}岁</span></div>
         <div class="stat-row"><span class="stat-label">综合能力</span><span class="stat-value">${ovr200} / 200</span></div>
+        <div class="stat-row"><span class="stat-label">能力档位</span><span class="stat-value">${gradeChip(pGrade)} <span style="color:#64748b;font-size:11px;">${pGrade.base} · 0–100 口径</span></span></div>
         <div class="stat-row"><span class="stat-label">声望等级</span><span class="stat-value">${p.repTier||'无名小卒'} (${Math.round(p.reputation)})</span></div>
         <div class="stat-row"><span class="stat-label">队内地位</span><span class="stat-value">${p.isCaptain?'队长':p.isViceCaptain?'副队长':p.squadRank<=3?'核心':p.squadRank<=8?'主力':p.squadRank<=14?'轮换':'替补'}${p.isCaptain?' 🎖️':p.isViceCaptain?' 🎗️':''} (${p.squadRank})</span></div>
         <div class="stat-row"><span class="stat-label">队长</span><span class="stat-value">${p2CaptainLabel(p)}</span></div>
@@ -29283,27 +29420,30 @@ function showNational(){
     const inTop=top23.some(pl=>pl&&String(pl[0])===myName);
     let rows='';
     top23.forEach((pl,i)=>{
-      const nm=String(pl[0]||''), pos=String(pl[2]||''), age=playerAge(pl,y), ov=ovr200From100(playerOverall(pl,y));
+      const nm=String(pl[0]||''), pos=String(pl[2]||''), age=playerAge(pl,y), ov=ovr200From100(playerOverall(pl,y)), grade=abilityGrade(playerOverall(pl,y));
       const clubRaw=String(pl[3]||''); const clubLabel=nationOfReserveClub(clubRaw)?'国内联赛':clubRaw;
       const isMe=nm===myName;
       rows+=`<div class="nat-squad-row" style="display:flex;gap:6px;padding:3px 0;border-bottom:1px solid #1e293b;font-size:13px;${isMe?'background:#1e293b;border-radius:4px;padding:4px 6px;':''}">
         <span style="width:28px;color:#64748b;">${i+1}</span>
         <span style="flex:1;min-width:0;${isMe?'color:#fbbf24;font-weight:600;':''}">${isMe?'⭐ ':''}${esc(nm)}</span>
         <span style="width:52px;color:#a9b4d6;">${esc(pos)}</span>
-        <span style="width:108px;color:#7c8aa8;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(clubLabel)}">${esc(clubLabel)}</span>
+        <span style="width:44px;color:${grade.color};font-size:12px;font-weight:600;" title="${grade.base}·${grade.name}">${grade.short}</span>
+        <span style="width:96px;color:#7c8aa8;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(clubLabel)}">${esc(clubLabel)}</span>
         <span style="width:46px;text-align:right;color:#94a3b8;">${age}岁</span>
         <span style="width:52px;text-align:right;color:#38bdf8;">${ov}</span>
       </div>`;
     });
     if(!inTop){
       const myOv=ovr200From100(Math.round(calcOverallFloat(p)*5));
+      const myGrade=abilityGrade(Math.round(calcOverallFloat(p)*5));
       const myPos=String(p.position||p.pos||'—');
       const myClub=String((p.stats&&p.stats.club&&p.stats.club.name)||p.club||'');
       rows=`<div class="nat-squad-row" style="display:flex;gap:6px;padding:4px 6px;border-bottom:1px solid #1e293b;font-size:13px;background:#1e293b;border-radius:4px;">
         <span style="width:28px;color:#fbbf24;">★</span>
         <span style="flex:1;min-width:0;color:#fbbf24;font-weight:600;">⭐ ${esc(myName)}</span>
         <span style="width:52px;color:#a9b4d6;">${esc(myPos)}</span>
-        <span style="width:108px;color:#7c8aa8;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(myClub)}">${esc(myClub)||'—'}</span>
+        <span style="width:44px;color:${myGrade.color};font-size:12px;font-weight:600;" title="${myGrade.base}·${myGrade.name}">${myGrade.short}</span>
+        <span style="width:96px;color:#7c8aa8;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(myClub)}">${esc(myClub)||'—'}</span>
         <span style="width:46px;text-align:right;color:#94a3b8;">${p.age}岁</span>
         <span style="width:52px;text-align:right;color:#38bdf8;">${myOv}</span>
       </div>`+rows;
@@ -65405,6 +65545,9 @@ NARR_UNITS.push({
 // }
 // 硬性配额：每 unit 全部选项 ≥14、带 cond ≥3、结局 ≥3（含失败结局）
 const NARR_GENRE_NAMES={ARC:'人物弧',TREE:'分支树',CASE:'调查案',CLOCK:'倒计时',DEAL:'谈判桌',WEB:'关系网',DUAL:'双线',FILM:'镜头',BLIND:'盲盒',ENSEMBLE:'群像'};
+// 镜头（FILM）是推进天数里唯一的多镜头演出；单独限频，避免连续周霸占剧情档期。
+// 2D 比赛内的运镜在 p2d 渲染层，不读取这个冷却。
+const NARR_FILM_COOLDOWN_DAYS=84;   // 12 周
 // 设计书 4.4 规定的 10 个决策动词（旧动词名保留为别名，避免已写好的 unit 失配）
 const NARR_VERBS={
   cost:{name:'消耗',icon:'💸',tag:'消耗',color:'#94a3b8',desc:'立即付出资源，换确定收益',eff:null},
@@ -65519,6 +65662,14 @@ function narrUnitById(id){
   return NARR_UNITS.find(u=>u&&u.id===id)||null;
 }
 function narrWeekKey(){ return Math.floor(daySerial(Game.date)/7); }
+// FILM 节奏闸门：12 周体裁冷却 + 不连续两周 + 单元自身冷却。仅用于推进天数的剧情调度。
+function narrFilmRhythmOk(s,u,day,week){
+  if(!s||!u||narrGenreOf(u)!=='FILM') return true;
+  if(day-(Number(s.genreLast.FILM)||-999)<NARR_FILM_COOLDOWN_DAYS) return false;
+  if(week-(Number(s.filmWeek)||-999)<2) return false;
+  if(s.seen[u.id]&&day-(s.seen[u.id].last||0)<(Number(u.cooldown)||60)) return false;
+  return true;
+}
 // 条件求值：兼容设计书的 requires:{all:[{stat:'opinion.heat',gte:70}]} 与简写 cond
 function narrStatOf(p,path){
   const s=String(path||'');
@@ -65614,7 +65765,7 @@ function narrTension(p){
   t+=(((p.personality&&p.personality.controversy)||10)>=15?6:0);
   return clamp(Math.round(t),0,100);
 }
-// 四道闸门（设计书 4.3.3）：张力 tier / 体裁 21 天冷却（FILM 例外）/ 冲突弧 / tier3 每周 1 条
+// 四道闸门（设计书 4.3.3）：张力 tier / 体裁 21 天冷却（FILM 为 12 周）/ 冲突弧 / tier3 每周 1 条
 function narrCandidates(p){
   const s=narrEnsure(p);
   const day=daySerial(Game.date);
@@ -65629,12 +65780,12 @@ function narrCandidates(p){
     if(tier===2&&tension<35) continue;
     if(tier>=3&&s.tier3Count>=1) continue;
     const g=narrGenreOf(u);
-    // 6.2：FILM 不连续两周出现（同一周或相邻周都跳过）
-    if(g==='FILM'&&week-(Number(s.filmWeek)||-999)<2) continue;
-    if(g!=='FILM'&&(day-(Number(s.genreLast[g])||-999))<21) continue;
+    // 镜头体裁：12 周冷却 + 不连续两周；其它体裁维持 21 天冷却
+    if(g==='FILM'){ if(!narrFilmRhythmOk(s,u,day,week)) continue; }
+    else if((day-(Number(s.genreLast[g])||-999))<21) continue;
     if(u.conflictsWith&&p.arcs&&u.conflictsWith.some(id=>p.arcs[id]&&!p.arcs[id].completed)) continue;
     if(u.once&&s.seen[u.id]) continue;
-    if(s.seen[u.id]&&day-(s.seen[u.id].last||0)<(Number(u.cooldown)||60)) continue;
+    if(g!=='FILM'&&s.seen[u.id]&&day-(s.seen[u.id].last||0)<(Number(u.cooldown)||60)) continue;
     if(!narrCondOk(u.cond,p)) continue;
     out.push(u);
   }
@@ -65692,17 +65843,23 @@ function narrQueue(p,id,src){
   if(!id) return false;
   if(s.current&&s.current.unitId===id) return false;
   if(s.pending.some(x=>x.scene===id)) return false;
-  if(s.seen[id]&&(daySerial(Game.date)-(s.seen[id].last||0))<60) return false;
   const u=narrUnitById(id);
   if(!u) return false;
+  const g=narrGenreOf(u);
+  const isFilm=g==='FILM';
   const day=daySerial(Game.date);
   const week=narrWeekKey();
+  if(s.seen[id]&&!isFilm&&(day-(s.seen[id].last||0))<60) return false;
   let due=day;
-  // 6.2：FILM 不连续两周——排队时自动顺延到隔一周
-  if(narrGenreOf(u)==='FILM'){
+  if(isFilm){
+    // 镜头排队不丢线：顺延到体裁冷却与单元冷却都结束之后，而不是绕过限频
+    const lastFilm=Number(s.genreLast.FILM);
+    if(isFinite(lastFilm)&&lastFilm>-100) due=Math.max(due,lastFilm+NARR_FILM_COOLDOWN_DAYS);
+    if(s.seen[id]) due=Math.max(due,(s.seen[id].last||0)+(Number(u.cooldown)||60));
+    // 6.2：FILM 不连续两周——排队时自动顺延到隔一周
     const fw=Number(s.filmWeek);
     const gap=(isFinite(fw)&&fw>-100)?week-fw:99;
-    if(gap<2) due=day+(2-gap)*7;
+    if(gap<2) due=Math.max(due,day+(2-gap)*7);
   }
   s.pending.push({id:'q_'+id+'_'+day,due:due,scene:id,src:src||'',unit:'',tier:Number(u.tier)||2,
     text:'一件还没处理的事被记了下来：'+u.name+'.'});
@@ -66298,11 +66455,16 @@ function narrWeekly(p){
   narrTickSideBeats(p);
   const day=daySerial(Game.date);
   // 到期的“排队剧情”合并：一周只翻出一件，其余记为风声（设计书 T10）
-  const dueScene=s.pending.filter(x=>x.due<=day&&x.scene);
+  // 镜头排队同样要过 12 周体裁冷却与单元冷却，不能从 pending 绕过 narrCandidates 的限频
+  const dueSceneAll=s.pending.filter(x=>x.due<=day&&x.scene);
+  const dueScene=dueSceneAll.filter(function(x){
+    const u=narrUnitById(x.scene);
+    return !u||narrFilmRhythmOk(s,u,day,narrWeekKey());
+  });
   if(dueScene.length){
     const ids=[];
     dueScene.forEach(x=>{ if(ids.indexOf(x.scene)<0) ids.push(x.scene); });
-    s.pending=s.pending.filter(x=>!(x.due<=day&&x.scene));
+    s.pending=s.pending.filter(x=>dueScene.indexOf(x)<0);
     if(ids.length>1) narrAddBeat(p,{icon:'🧵',text:'几件旧账同时到期，最后只翻出了其中一件。',kind:'merge'});
     for(const id of ids){ if(narrStart(p,id)){ narrRender(); return true; } }
   }
@@ -100180,6 +100342,299 @@ P("优素福·班巴","津巴布韦","ST","津巴布韦",2009,2028,1),
   ];
   rows.forEach(r=>{ window.PLAYER_DB.push(r); });
 })();
+
+/* ===== 真实球员档案：出生年 + 100 分制巅峰能力 =====
+ * key = 姓名|登场年（同名不同人用登场年区分；与 getCanonMap 选主记录的口径一致）
+ * birth：公开资料中的真实出生年，年龄 = 当前年 - birth；
+ * peak：真实水平（100 分制）编辑口径，锚点为现网 4177 条显式峰值：
+ *   tier3 84-90，历史/当世顶级 91-97；tier2 72-83；tier1 55-71。
+ * 未收录的真实球员按位置出道年龄与档次区间推导，见 playerBirthYear / playerPeak。
+ */
+window.PLAYER_PROFILE={
+ '阿尔巴|2009':[1989,87],
+ '阿尔瓦雷斯|2021':[2000,86],
+ '阿圭罗|2005':[1988,91],
+ '阿克|2017':[1995,84],
+ '阿利松|2012':[1992,90],
+ '阿内尔卡|2006':[1979,87],
+ '阿什利·科尔|1999':[1980,88],
+ '阿扎尔|2007':[1991,91],
+ '埃德森|2012':[1993,88],
+ '埃弗拉|2006':[1981,87],
+ '埃托奥|1998':[1981,91],
+ '埃辛|2000':[1982,88],
+ '奥巴梅扬|2013':[1989,86],
+ '奥纳纳|2016':[1996,85],
+ '奥斯梅恩|2020':[1998,86],
+ '奥塔门迪|2008':[1988,85],
+ '巴尔韦德|2016':[1998,87],
+ '巴拉克|1995':[1976,90],
+ '贝克汉姆|1992':[1975,91],
+ '本田圭佑|2005':[1986,82],
+ '本泽马|2004':[1987,92],
+ '比利亚|2003':[1981,90],
+ '博阿滕|2005':[1988,88],
+ '博格巴|2011':[1993,89],
+ '布冯|1995':[1978,94],
+ '布斯克茨|2008':[1988,89],
+ '大卫·席尔瓦|2004':[1986,89],
+ '德保罗|2013':[1994,86],
+ '德布劳内|2008':[1991,93],
+ '德科|2004':[1977,88],
+ '德罗巴|1998':[1978,91],
+ '德佩|2011':[1994,85],
+ '德容|2002':[1988,86],
+ '登贝莱|2015':[1997,85],
+ '迪巴拉|2011':[1993,87],
+ '迪马利亚|2007':[1988,89],
+ '蒂亚戈·席尔瓦|2004':[1984,89],
+ '厄齐尔|2006':[1988,88],
+ '恩佐·费尔南德斯|2020':[2001,86],
+ '法比尼奥|2013':[1993,85],
+ '法布雷加斯|2003':[1987,89],
+ '范德萨|1990':[1970,90],
+ '范尼斯特鲁伊|1994':[1976,92],
+ '范佩西|2001':[1983,89],
+ '范志毅|1998':[1969,80],
+ '菲尔米诺|2009':[1991,86],
+ '菲戈|2005':[1972,92],
+ '费迪南德|1996':[1978,90],
+ '费莱尼|2003':[1987,84],
+ '冯潇霆|2003':[1985,75],
+ '弗兰|1998':[1979,88],
+ '郜林|2004':[1986,76],
+ '戈丁|2003':[1986,87],
+ '格策|2009':[1992,85],
+ '格列兹曼|2009':[1991,90],
+ '格瓦迪奥尔|2019':[2002,85],
+ '哈基米|2017':[1998,86],
+ '哈维|1998':[1980,92],
+ '海因策|2004':[1978,85],
+ '蒿俊闵|2003':[1987,76],
+ '郝海东|1988':[1970,79],
+ '胡梅尔斯|2006':[1988,88],
+ '黄博文|2004':[1987,75],
+ '黄喜灿|2014':[1996,80],
+ '基米希|2013':[1995,89],
+ '吉格斯|1991':[1973,92],
+ '吉鲁|2006':[1986,85],
+ '加纳乔|2021':[2004,82],
+ '加图索|1996':[1978,87],
+ '加维|2020':[2004,85],
+ '杰拉德|1998':[1980,92],
+ '京多安|2008':[1990,87],
+ '久保建英|2017':[2001,81],
+ '卡恩|1994':[1969,93],
+ '卡福|1992':[1970,90],
+ '卡卡|2001':[1982,92],
+ '卡拉斯科|2012':[1993,84],
+ '卡马文加|2019':[2002,84],
+ '卡纳瓦罗|1992':[1973,92],
+ '卡塞米罗|2010':[1992,88],
+ '卡瓦尼|2005':[1987,89],
+ '卡西利亚斯|1999':[1981,92],
+ '凯恩|2011':[1993,93],
+ '坎塞洛|2012':[1994,86],
+ '坎特|2012':[1991,91],
+ '科曼|2015':[1996,85],
+ '科瓦契奇|2010':[1994,85],
+ '克雷斯波|2006':[1975,89],
+ '克里斯蒂安·罗梅罗|2016':[1998,87],
+ '克罗斯|2006':[1990,91],
+ '克洛泽|1998':[1978,89],
+ '孔帕尼|2002':[1986,88],
+ '库蒂尼奥|2008':[1992,87],
+ '库尔图瓦|2009':[1992,91],
+ '库利巴利|2010':[1991,86],
+ '拉基蒂奇|2005':[1988,87],
+ '拉卡泽特|2010':[1991,84],
+ '拉莫斯|2004':[1986,91],
+ '拉姆|2002':[1983,89],
+ '拉维奇|2004':[1985,86],
+ '兰帕德|1995':[1978,92],
+ '劳塔罗|2018':[1997,88],
+ '李康仁|2018':[2001,81],
+ '李铁|2002':[1977,76],
+ '李玮锋|1997':[1978,76],
+ '里贝里|2002':[1983,90],
+ '里克尔梅|2003':[1978,89],
+ '里瓦尔多|1997':[1972,93],
+ '理查利森|2015':[1997,82],
+ '卢卡库|2009':[1993,88],
+ '鲁本·迪亚斯|2017':[1997,88],
+ '鲁尼|2002':[1985,92],
+ '鲁伊·科斯塔|2006':[1972,90],
+ '吕迪格|2011':[1993,86],
+ '罗本|2000':[1984,91],
+ '罗伯托·卡洛斯|1993':[1973,91],
+ '罗德里|2015':[1996,91],
+ '罗德里戈|2017':[2001,86],
+ '罗纳尔迪尼奥|1998':[1980,95],
+ '罗纳尔多|1993':[1976,96],
+ '罗伊斯|2008':[1989,88],
+ '洛里|2005':[1986,88],
+ '马丁内斯|2012':[1992,88],
+ '马尔蒂尼|1984':[1968,94],
+ '马赫雷斯|2009':[1991,86],
+ '马克莱莱|1992':[1973,88],
+ '马内|2011':[1992,90],
+ '马塞洛|2005':[1988,88],
+ '马斯切拉诺|2003':[1984,88],
+ '马图伊迪|2007':[1987,85],
+ '迈尼昂|2021':[1995,86],
+ '麦卡利斯特|2018':[1998,86],
+ '曼朱基奇|2005':[1986,86],
+ '梅西|2004':[1987,97],
+ '莫德里奇|2003':[1985,92],
+ '莫利纳|2016':[1998,83],
+ '默滕斯|2005':[1987,85],
+ '穆斯莱拉|2004':[1986,84],
+ '穆西亚拉|2019':[2003,88],
+ '内马尔|2009':[1992,93],
+ '内斯塔|1993':[1976,91],
+ '内田笃人|2005':[1988,79],
+ '努涅斯|2019':[1999,83],
+ '诺伊尔|2005':[1986,94],
+ '欧文|1996':[1979,90],
+ '帕雷德斯|2012':[1994,84],
+ '帕耶|2007':[1987,86],
+ '佩德里|2019':[2002,87],
+ '佩里西奇|2005':[1989,86],
+ '佩佩|2004':[1983,87],
+ '皮尔洛|1995':[1979,92],
+ '皮克|2004':[1987,89],
+ '皮耶罗|1993':[1974,91],
+ '朴智星|1999':[1981,84],
+ '齐达内|1989':[1972,96],
+ '齐耶赫|2010':[1993,84],
+ '切赫|1999':[1982,90],
+ '热苏斯|2015':[1997,84],
+ '萨巴莱塔|2002':[1985,85],
+ '萨拉赫|2010':[1992,92],
+ '萨利巴|2018':[2001,86],
+ '三笘薰|2017':[1997,82],
+ '邵佳一|1998':[1980,77],
+ '舍甫琴科|1994':[1976,91],
+ '施魏因斯泰格|2002':[1984,89],
+ '斯科尔斯|1994':[1974,91],
+ '斯内德|2002':[1984,89],
+ '苏亚雷斯|2005':[1987,92],
+ '孙继海|1995':[1977,79],
+ '孙兴慜|2010':[1992,89],
+ '塔雷米|2014':[1992,82],
+ '塔利亚菲科|2011':[1992,83],
+ '特奥·埃尔南德斯|2017':[1997,86],
+ '特尔施特根|2014':[1992,89],
+ '特里|1998':[1980,90],
+ '特维斯|2003':[1984,89],
+ '图拉姆|1990':[1972,90],
+ '托蒂|1992':[1976,92],
+ '托雷斯|2001':[1984,90],
+ '瓦拉内|2010':[1993,87],
+ '王大雷|2006':[1989,76],
+ '韦世豪|2012':[1995,75],
+ '维埃拉|1994':[1976,89],
+ '维迪奇|2000':[1981,89],
+ '维尔茨|2020':[2003,87],
+ '维尼修斯|2017':[2000,91],
+ '维特塞尔|2005':[1989,85],
+ '吴曦|2007':[1989,75],
+ '武磊|2010':[1991,78],
+ '香川真司|2007':[1989,82],
+ '亚马尔|2023':[2007,88],
+ '亚亚·图雷|2001':[1983,90],
+ '颜骏凌|2010':[1991,76],
+ '杨晨|1998':[1974,77],
+ '伊瓜因|2005':[1987,89],
+ '伊卡尔迪|2011':[1993,85],
+ '伊涅斯塔|2002':[1984,93],
+ '因扎吉|2001':[1973,90],
+ '于大宝|2005':[1988,74],
+ '远藤保仁|1998':[1980,80],
+ '张琳芃|2007':[1989,76],
+ '长友佑都|2004':[1986,80],
+ '肇俊哲|2006':[1979,75],
+ '郑智|1998':[1980,80],
+ '中田英寿|1995':[1977,85],
+ 'C罗|2002':[1985,96],
+
+ '阿德里亚诺|2000':[1982,88],
+ '阿尔贝尔达|1997':[1977,84],
+ '阿亚拉|2000':[1973,87],
+ '埃尔格拉|1999':[1975,82],
+ '埃莫森|2004':[1976,85],
+ '艾马尔|2001':[1979,86],
+ '巴尔扎利|2004':[1981,83],
+ '巴拉哈|2000':[1975,84],
+ '巴罗什|2005':[1981,83],
+ '波多尔斯基|2003':[1985,84],
+ '德罗西|2001':[1983,88],
+ '迪达|1994':[1973,86],
+ '迪福|2001':[1982,82],
+ '范博梅尔|1992':[1977,84],
+ '范布隆克霍斯特|2004':[1975,84],
+ '范德法特|2000':[1983,85],
+ '弗林斯|2004':[1976,83],
+ '格罗索|2006':[1977,82],
+ '古蒂|1995':[1976,86],
+ '海廷加|2001':[1983,82],
+ '亨利|1994':[1977,94],
+ '胡安|2005':[1979,83],
+ '胡安·塞巴斯蒂安·贝隆|1992':[1975,90],
+ '胡利奥·里卡多·克鲁斯|1990':[1974,82],
+ '华金|2006':[1981,85],
+ '吉拉迪诺|2008':[1982,85],
+ '加拉|2006':[1977,83],
+ '久利|2004':[1976,83],
+ '卡莫拉内西|2005':[1976,85],
+ '卡瓦略|2004':[1978,85],
+ '坎比亚索|2004':[1980,86],
+ '克劳奇|1998':[1981,82],
+ '库伊特|1998':[1980,84],
+ '夸雷斯马|2001':[1983,83],
+ '莱昂纳多·皮斯库利奇|2000':[1984,82],
+ '莱曼|2005':[1969,85],
+ '劳尔|1994':[1977,91],
+ '雷纳|2000':[1982,84],
+ '里卡多|2005':[1976,84],
+ '利桑德罗·洛佩斯|2001':[1983,84],
+ '卢西奥|2004':[1978,88],
+ '路易斯·冈萨雷斯|1997':[1981,84],
+ '罗比尼奥|2002':[1984,88],
+ '罗西基|1999':[1980,86],
+ '马里亚诺·冈萨雷斯|1998':[1981,82],
+ '马卢达|2007':[1980,84],
+ '马尼切|2006':[1977,83],
+ '马切纳|2001':[1979,82],
+ '马泰森|2006':[1980,82],
+ '马特拉齐|2001':[1973,85],
+ '莫伦特斯|2006':[1976,85],
+ '默特萨克|2003':[1984,84],
+ '内德维德|1991':[1972,91],
+ '佩罗塔|2004':[1977,82],
+ '乔·科尔|1998':[1981,85],
+ '萨尔加多|1999':[1975,82],
+ '萨内蒂|1995':[1973,90],
+ '萨尼奥尔|2000':[1977,83],
+ '萨维奥拉|2006':[1981,86],
+ '圣地亚哥·索拉里|1992':[1976,82],
+ '托尼|1997':[1977,87],
+ '维尔托德|2004':[1974,83],
+ '维森特|2000':[1981,84],
+ '西多夫|2002':[1976,86],
+ '西芒|2001':[1979,83],
+ '扬·科勒|1989':[1973,84],
+ '扬库洛夫斯基|2005':[1977,84],
+ '赞布罗塔|1994':[1977,86],
+ '延斯·莱曼|1985':[1969,86],
+ '盖雷斯·索斯盖特|1986':[1970,82],
+ '马西莫·泰比|1986':[1970,78],
+ '弗朗西斯科·安东尼奥利|1987':[1969,78],
+ '理查德·戈尔茨|1986':[1968,76],
+ '沃尔什|1986':[1968,74],
+ '安德烈·比安卡雷利|1987':[1970,76],
+};
+
 
 try{ if(typeof r367DbFlush==='function') r367DbFlush(); }catch(e){/*静默:启动*/}
 </script>
